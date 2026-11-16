@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "defination/conversation_phase.hpp"
 #include "defination/intent_type.hpp"
 #include "defination/memory_operation.hpp"
@@ -67,8 +67,7 @@ struct DialogueCallbacks {
 
 class DialogueController {
 public:
-  DialogueController(DialogueSettings settings, LogManager &log_manager,
-                     DialogueCallbacks callbacks);
+  DialogueController(DialogueSettings settings, DialogueCallbacks callbacks);
   ~DialogueController();
 
   DialogueController(const DialogueController &) = delete;
@@ -129,7 +128,6 @@ private:
                   std::uint64_t generation);
 
   DialogueSettings settings_;
-  LogManager &log_manager_;
   DialogueCallbacks callbacks_;
   std::shared_ptr<std::atomic<bool>> alive_;
   std::atomic<bool> quiet_;

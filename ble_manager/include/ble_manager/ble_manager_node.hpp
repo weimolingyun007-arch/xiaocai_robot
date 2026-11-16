@@ -1,7 +1,7 @@
 #pragma once
 
 #include "ble_manager/ble_config.hpp"
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "defination/ble_status.hpp"
 #include "xiaocai_msgs/msg/ble_received.hpp"
 #include "xiaocai_msgs/msg/ble_status.hpp"
@@ -50,7 +50,6 @@ private:
   void PublishReceived(const std::vector<std::uint8_t> &data);
 
   BleConfig ble_config_;
-  LogManager log_manager_;
   std::unique_ptr<BluetoothCtlSession> bluetooth_;
   std::mutex operation_mutex_;
   std::mutex status_mutex_;

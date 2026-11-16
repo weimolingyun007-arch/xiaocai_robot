@@ -30,7 +30,7 @@
 
 ROS 节点类负责 ROS 通信和生命周期，将复杂业务交给专用组件处理：`speech_input_node` 使用 `SpeechInputController` 管理唤醒、录音和识别流程；`intent_node` 使用本地训练的 `IntentClassifier` 模型分类意图和用户纠偏表达；`dialogue_node` 使用 `DialogueController` 管理对话和模型工具调用；`music_node` 使用 `MusicController` 执行音乐任务；`memory_node` 使用 `MemoryManager` 管理 SQLite 记忆和提醒。各节点的配置解析由对应的配置类完成，共享的 `NodeConfigBase` 负责 TOML 文件定位和日志配置读取。
 
-每个节点的业务配置位于 `<node_package>/config/biz_config.toml`。运行包会将它们放在 `config/<node_package>/biz_config.toml`，启动脚本通过 `XIAOCAI_CONFIG_ROOT` 指向这个配置根目录；未设置该变量时，节点从 ROS 安装的包共享目录读取配置。日志使用 spdlog，由 `common` 中的 `LogManager` 管理。默认写入 `/userdata/log/<node_name>`，单文件上限 20 MB，每天最多 3 个日志文件，保留 7 天；具体值可在节点配置的 `[logging]` 表中调整。
+每个节点的业务配置位于 `<node_package>/config/biz_config.toml`。运行包会将它们放在 `config/<node_package>/biz_config.toml`，启动脚本通过 `XIAOCAI_CONFIG_ROOT` 指向这个配置根目录；未设置该变量时，节点从 ROS 安装的包共享目录读取配置。日志使用 spdlog，由每个节点进程的 `LogManager` 单例管理，代码通过 `common/logger.hpp` 中的日志宏记录。默认写入 `/userdata/log/<node_name>`，单文件上限 20 MB，每天最多 3 个日志文件，保留 7 天；具体值可在节点配置的 `[logging]` 表中调整。
 
 ## 编译和运行
 

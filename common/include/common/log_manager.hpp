@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <filesystem>
 #include <memory>
+#include <mutex>
 #include <string>
 
 namespace xiaocai_robot {
@@ -19,22 +20,20 @@ struct LogManagerConfig {
   bool console{true};
 };
 
-// Creates a node-specific spdlog logger from already loaded configuration.
-// The manager owns the logger; nodes should keep one manager as a member and
-// write through Logger().
+// One manager per process. Initialize it once after reading node configuration.
 class LogManager {
 public:
-  LogManager(std::string logger_name, LogManagerConfig config);
+  static LogManager &GetInstance();
+  void Initialize(std::string logger_name, LogManagerConfig config);
+  std::shared_ptr<spdlog::logger> Logger() const;
 
-  std::shared_ptr<spdlog::logger> Logger() const noexcept { return logger_; }
+  LogManager(const LogManager &) = delete;
+  LogManager &operator=(const LogManager &) = delete;
 
 private:
+  LogManager() = default;
+  std::once_flag init_once_;
   std::shared_ptr<spdlog::logger> logger_;
 };
 
 } // namespace xiaocai_robot
-
-// Node methods use these macros to write through their `log_manager_` member.
-#define LOG_INFO(...) log_manager_.Logger()->info(__VA_ARGS__)
-#define LOG_WARN(...) log_manager_.Logger()->warn(__VA_ARGS__)
-#define LOG_ERROR(...) log_manager_.Logger()->error(__VA_ARGS__)

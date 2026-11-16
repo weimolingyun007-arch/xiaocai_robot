@@ -16,11 +16,9 @@ extern char **environ;
 namespace xiaocai_robot {
 
 MusicLyricsLoader::MusicLyricsLoader(std::string cli_path,
-                                     LogManager &log_manager,
                                      LyricsCallback callback)
-    : cli_path_(std::move(cli_path)), log_manager_(log_manager),
-      callback_(std::move(callback)), stop_(false), generation_(0),
-      pending_(false) {
+    : cli_path_(std::move(cli_path)), callback_(std::move(callback)),
+      stop_(false), generation_(0), pending_(false) {
   worker_ = std::thread([this] { WorkerLoop(); });
 }
 

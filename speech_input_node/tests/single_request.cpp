@@ -16,8 +16,8 @@ int main() {
   int status = 0;
   try {
     xiaocai_robot::SpeechInputConfig config;
-    xiaocai_robot::LogManager log_manager("speech_input_test",
-                                          config.Logging());
+    xiaocai_robot::LogManager::GetInstance().Initialize("speech_input_test",
+                                                        config.Logging());
     auto settings = config.Settings();
     settings.inactivity_timeout_sec = 1.0;
 
@@ -32,8 +32,8 @@ int main() {
       sounds.push_back(path);
     };
     callbacks.publish_awake = [&awake](bool value) { awake = value; };
-    xiaocai_robot::SpeechInputController controller(
-        std::move(settings), log_manager, std::move(callbacks));
+    xiaocai_robot::SpeechInputController controller(std::move(settings),
+                                                    std::move(callbacks));
 
     auto check = [](bool condition, const std::string &label) {
       if (!condition)

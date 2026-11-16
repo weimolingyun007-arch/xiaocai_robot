@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "common/node_readiness_publisher.hpp"
 #include "speech_input_node/speech_input_config.hpp"
 #include "speech_input_node/speech_input_controller.hpp"
@@ -43,7 +43,6 @@ private:
       const xiaocai_msgs::msg::ConversationState &message);
 
   SpeechInputConfig speech_input_config_;
-  LogManager log_manager_;
   common::NodeReadinessPublisher readiness_publisher_;
   std::unique_ptr<SpeechInputController> speech_input_controller_;
   rclcpp::Publisher<std_msgs::msg::String>::SharedPtr text_publisher_;

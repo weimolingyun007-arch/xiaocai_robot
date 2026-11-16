@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "common/node_readiness_publisher.hpp"
 #include "music_node/music_config.hpp"
 #include "music_node/music_controller.hpp"
@@ -55,7 +55,6 @@ private:
       const xiaocai_msgs::msg::ConversationState &message);
 
   MusicConfig music_config_;
-  LogManager log_manager_;
   common::NodeReadinessPublisher readiness_publisher_;
   rclcpp::Publisher<xiaocai_msgs::msg::MusicState>::SharedPtr state_publisher_;
   rclcpp::Publisher<xiaocai_msgs::msg::AudioStream>::SharedPtr

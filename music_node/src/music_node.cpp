@@ -10,8 +10,8 @@ namespace xiaocai_robot {
 
 MusicNode::MusicNode()
     : Node("music_node"), music_config_(),
-      log_manager_("music_node", music_config_.Logging()),
       readiness_publisher_(*this, "music_node") {
+  LogManager::GetInstance().Initialize("music_node", music_config_.Logging());
   InitPublishers();
   InitSubscribers();
   InitTimers();
@@ -107,11 +107,11 @@ void MusicNode::InitTimers() {
 
 void MusicNode::InitController() {
   lyrics_loader_ = std::make_unique<MusicLyricsLoader>(
-      music_config_.Settings().cli_path, log_manager_,
+      music_config_.Settings().cli_path,
       [this](const MusicLyrics &lyrics) { PublishLyrics(lyrics); });
   PublishLyrics({});
   music_controller_ = std::make_unique<MusicController>(
-      music_config_.Settings(), log_manager_,
+      music_config_.Settings(),
       [this](const MusicPlaybackStatus &status) { PublishState(status); },
       [this](const std::string &text) { PublishSpeech(text); },
       [this] {
@@ -121,7 +121,7 @@ void MusicNode::InitController() {
       [this](const AudioPcmFrame &frame) { PublishAudioStream(frame); });
   PublishLoginStatus({});
   login_manager_ = std::make_unique<MusicLoginManager>(
-      music_config_.Settings().cli_path, log_manager_,
+      music_config_.Settings().cli_path,
       [this](const MusicLoginStatus &status) { PublishLoginStatus(status); },
       [this](const std::string &text) { PublishSpeech(text); });
   LOG_INFO("NetEase voice music ready; CLI: {}",

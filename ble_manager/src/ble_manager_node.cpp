@@ -504,9 +504,9 @@ private:
 
 BleManagerNode::BleManagerNode()
     : Node("ble_manager"), ble_config_(),
-      log_manager_("ble_manager", ble_config_.Logging()),
       service_callback_group_(
           create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)) {
+  LogManager::GetInstance().Initialize("ble_manager", ble_config_.Logging());
   bluetooth_ = std::make_unique<BluetoothCtlSession>(
       [this](const std::vector<std::uint8_t> &data) { PublishReceived(data); });
   status_publisher_ = create_publisher<xiaocai_msgs::msg::BleStatus>(

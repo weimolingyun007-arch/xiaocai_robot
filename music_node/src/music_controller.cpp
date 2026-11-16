@@ -159,12 +159,11 @@ int ConnectUnix(const std::string &path) {
 } // namespace
 
 MusicController::MusicController(MusicSettings settings,
-                                 LogManager &log_manager,
                                  StatusCallback status_callback,
                                  SpeechCallback speech_callback,
                                  LoginCallback login_callback,
                                  AudioOutputCallback audio_output_callback)
-    : settings_(std::move(settings)), log_manager_(log_manager),
+    : settings_(std::move(settings)),
       status_callback_(std::move(status_callback)),
       speech_callback_(std::move(speech_callback)),
       login_callback_(std::move(login_callback)),

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "defination/robot_state.hpp"
 #include "display_node/display_config.hpp"
 #include "display_node/display_window.hpp"
@@ -64,7 +64,6 @@ private:
   void ProcessDisplayEvents();
 
   DisplayConfig display_config_;
-  LogManager log_manager_;
   std::unique_ptr<DisplayWindow> display_window_;
   common::RobotState robot_state_;
   LyricsPresenter lyrics_presenter_;

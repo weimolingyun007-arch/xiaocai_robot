@@ -211,13 +211,13 @@ int main(int argc, char **argv) {
     settings.cli_path = std::filesystem::canonical("/proc/self/exe").string();
     LogManagerConfig config;
     config.directory = std::filesystem::path(player.Socket()).parent_path();
-    LogManager log("music_controller_test", config);
+    LogManager::GetInstance().Initialize("music_controller_test", config);
     std::mutex mutex;
     MusicPlaybackStatus status;
     std::vector<MusicPlaybackStatus> events;
     std::vector<AudioPcmFrame> frames;
     MusicController controller(
-        settings, log,
+        settings,
         [&](const MusicPlaybackStatus &value) {
           std::lock_guard<std::mutex> lock(mutex);
           status = value;

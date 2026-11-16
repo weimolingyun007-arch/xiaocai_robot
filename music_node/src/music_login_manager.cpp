@@ -29,10 +29,9 @@ Json ParseResponse(const std::string &output) {
 } // namespace
 
 MusicLoginManager::MusicLoginManager(std::string cli_path,
-                                     LogManager &log_manager,
                                      StatusCallback status_callback,
                                      SpeechCallback speech_callback)
-    : cli_path_(std::move(cli_path)), log_manager_(log_manager),
+    : cli_path_(std::move(cli_path)),
       status_callback_(std::move(status_callback)),
       speech_callback_(std::move(speech_callback)), stop_(false),
       requested_(false) {

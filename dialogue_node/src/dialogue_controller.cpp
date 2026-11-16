@@ -106,10 +106,8 @@ json ConversationReply(const std::string &content) {
 } // namespace
 
 DialogueController::DialogueController(DialogueSettings settings,
-                                       LogManager &log_manager,
                                        DialogueCallbacks callbacks)
-    : settings_(std::move(settings)), log_manager_(log_manager),
-      callbacks_(std::move(callbacks)),
+    : settings_(std::move(settings)), callbacks_(std::move(callbacks)),
       alive_(std::make_shared<std::atomic<bool>>(true)), quiet_(false),
       loaded_(false), next_memory_request_id_(0), stopping_(false),
       hushed_(false), generation_(0), local_fallback_generation_(0),

@@ -6,6 +6,7 @@
 #include <spdlog/spdlog.h>
 
 #include <algorithm>
+#include <atomic>
 #include <cctype>
 #include <chrono>
 #include <cstdlib>
@@ -310,30 +311,43 @@ std::string SafeFilename(std::string name) {
 
 } // namespace
 
-LogManager::LogManager(std::string logger_name, LogManagerConfig config) {
-  const std::string file_prefix = SafeFilename(logger_name);
-  if (config.directory.empty()) {
-    config.directory = std::filesystem::path("/userdata/log") / file_prefix;
-  } else {
-    config.directory = ExpandDirectory(std::move(config.directory));
-  }
-  std::vector<spdlog::sink_ptr> sinks;
-  try {
-    sinks.push_back(
-        std::make_shared<DailySizeRotatingSink>(file_prefix, config));
-  } catch (const std::exception &error) {
-    std::cerr << "[log_manager] Unable to initialize file logging: "
-              << error.what() << "; continuing with console logging\n";
-  }
-  if (config.console || sinks.empty()) {
-    sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
-  }
+LogManager &LogManager::GetInstance() {
+  static LogManager instance;
+  return instance;
+}
 
-  logger_ =
-      std::make_shared<spdlog::logger>(logger_name, sinks.begin(), sinks.end());
-  logger_->set_level(spdlog::level::from_str(config.level));
-  logger_->set_pattern(config.pattern);
-  logger_->flush_on(spdlog::level::warn);
+std::shared_ptr<spdlog::logger> LogManager::Logger() const {
+  auto logger = std::atomic_load(&logger_);
+  return logger ? logger : spdlog::default_logger();
+}
+
+void LogManager::Initialize(std::string logger_name, LogManagerConfig config) {
+  std::call_once(init_once_, [this, &logger_name, &config] {
+    const std::string file_prefix = SafeFilename(logger_name);
+    if (config.directory.empty()) {
+      config.directory = std::filesystem::path("/userdata/log") / file_prefix;
+    } else {
+      config.directory = ExpandDirectory(std::move(config.directory));
+    }
+    std::vector<spdlog::sink_ptr> sinks;
+    try {
+      sinks.push_back(
+          std::make_shared<DailySizeRotatingSink>(file_prefix, config));
+    } catch (const std::exception &error) {
+      std::cerr << "[log_manager] Unable to initialize file logging: "
+                << error.what() << "; continuing with console logging\n";
+    }
+    if (config.console || sinks.empty()) {
+      sinks.push_back(std::make_shared<spdlog::sinks::stdout_color_sink_mt>());
+    }
+
+    auto logger = std::make_shared<spdlog::logger>(logger_name, sinks.begin(),
+                                                   sinks.end());
+    logger->set_level(spdlog::level::from_str(config.level));
+    logger->set_pattern(config.pattern);
+    logger->flush_on(spdlog::level::warn);
+    std::atomic_store(&logger_, std::move(logger));
+  });
 }
 
 } // namespace xiaocai_robot

@@ -11,9 +11,10 @@ namespace xiaocai_robot {
 
 SpeechInputNode::SpeechInputNode()
     : Node("speech_input_node"), speech_input_config_(),
-      log_manager_("speech_input_node", speech_input_config_.Logging()),
       readiness_publisher_(*this, "speech_input_node"),
       speech_input_controller_(), last_wake_at_(0, 0, RCL_ROS_TIME) {
+  LogManager::GetInstance().Initialize("speech_input_node",
+                                       speech_input_config_.Logging());
   InitPublishers();
   InitSubscribers();
   InitController();
@@ -97,7 +98,7 @@ void SpeechInputNode::InitController() {
   };
   callbacks.publish_awake = [this](bool awake) { PublishAwake(awake); };
   speech_input_controller_ = std::make_unique<SpeechInputController>(
-      std::move(settings), log_manager_, std::move(callbacks));
+      std::move(settings), std::move(callbacks));
 }
 
 void SpeechInputNode::InitTimers() {

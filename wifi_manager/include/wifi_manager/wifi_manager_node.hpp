@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "wifi_manager/wifi_config.hpp"
 #include "xiaocai_msgs/msg/wifi_status.hpp"
 #include "xiaocai_msgs/srv/connect_wifi.hpp"
@@ -37,7 +37,6 @@ private:
       std::shared_ptr<xiaocai_msgs::srv::GetWifiStatus::Response> response);
 
   WifiConfig wifi_config_;
-  LogManager log_manager_;
   std::mutex status_sample_mutex_;
   bool previous_sample_valid_{false};
   bool previous_connected_{false};

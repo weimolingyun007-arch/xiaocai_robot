@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "music_node/music_lyrics.hpp"
 
 #include <atomic>
@@ -19,8 +19,7 @@ class MusicLyricsLoader {
 public:
   using LyricsCallback = std::function<void(const MusicLyrics &)>;
 
-  MusicLyricsLoader(std::string cli_path, LogManager &log_manager,
-                    LyricsCallback callback);
+  MusicLyricsLoader(std::string cli_path, LyricsCallback callback);
   ~MusicLyricsLoader();
   void HandleTrack(const MusicTrack &track);
 
@@ -30,7 +29,6 @@ private:
   std::string FetchLyrics(const std::string &song_id, std::uint64_t generation);
 
   std::string cli_path_;
-  LogManager &log_manager_;
   LyricsCallback callback_;
   std::mutex mutex_;
   std::condition_variable ready_;

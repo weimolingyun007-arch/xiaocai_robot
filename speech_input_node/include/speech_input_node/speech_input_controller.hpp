@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "defination/conversation_phase.hpp"
 #include "defination/music_state.hpp"
 #include "speech_input_node/speech_input_config.hpp"
@@ -32,7 +32,7 @@ struct SpeechRecognitionResult {
 
 class SpeechInputController {
 public:
-  SpeechInputController(SpeechInputSettings settings, LogManager &log_manager,
+  SpeechInputController(SpeechInputSettings settings,
                         SpeechInputCallbacks callbacks);
   ~SpeechInputController();
 
@@ -67,7 +67,6 @@ private:
   void ReturnToWakeOnly();
 
   SpeechInputSettings settings_;
-  LogManager &log_manager_;
   SpeechInputCallbacks callbacks_;
   VoskModel *wake_model_;
   VoskRecognizer *wake_recognizer_;

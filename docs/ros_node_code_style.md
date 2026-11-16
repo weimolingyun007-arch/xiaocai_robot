@@ -104,7 +104,7 @@
 - 使用 `toml++` 解析 TOML。节点负责持有并加载本节点配置，例如 `MusicNode` 持有 `MusicConfig` 并在初始化时读取设置；节点专属配置解析可由对应的 `<node>_config.hpp/.cpp` 实现，配置读取不得放进控制器等业务辅助类，也不得放在 ROS 回调中。
 - 可调整的节点业务参数（如程序路径、音频设备、默认关键词和资源路径）放在本节点的 `biz_config.toml` 专属表中；设置结构体中的初始值只作为配置缺失或无效时的回退值，节点将解析后的设置传给控制器。
 - 公共配置读取由 `NodeConfigBase`（位于 `common` 公共代码中）负责。节点配置类继承该基类并传入 ROS 包名；基类统一解析 `XIAOCAI_CONFIG_ROOT/<package>/biz_config.toml` 或安装目录中的 `share/<package>/config/biz_config.toml`，并读取 `[logging]`。子类只读取本节点专属配置，不能重复实现日志配置或路径解析。需要显式配置路径的工具和测试可使用路径构造重载。
-- 节点通过成员对象持有自己的配置类，并将基类解析好的 `Logging()` 配置传给 `LogManager`。节点把解析后的业务设置值传给控制器等辅助类；设置结构体可以定义在配置头文件中并作为值对象传入，但配置文件的加载与解析仍由节点配置类负责。ROS 节点类本身不继承配置基类。
+- 节点通过成员对象持有自己的配置类，并使用基类解析好的 `Logging()` 配置初始化当前进程的 `LogManager` 单例。节点把解析后的业务设置值传给控制器等辅助类；设置结构体可以定义在配置头文件中并作为值对象传入，但配置文件的加载与解析仍由节点配置类负责。ROS 节点类本身不继承配置基类。
 - 配置字段要有明确类型、默认值和取值范围。文件缺失、解析失败或字段值无效时，按代码中的默认值处理，并输出足以定位配置文件和错误原因的信息。
 
 标准日志配置使用 `[logging]` 表：
@@ -132,7 +132,7 @@ retention_days = 7
 
 ## 日志管理约定
 
-- 节点统一使用 `LogManager` 创建 spdlog logger；节点方法通过 `LOG_INFO(...)`、`LOG_WARN(...)`、`LOG_ERROR(...)` 宏打印日志。宏由 `common/log_manager.hpp` 提供，并转发到当前节点的 `log_manager_` 成员；不要在节点代码中直接调用 `log_manager_.Logger()->...`，也不要各自创建或配置 spdlog logger。
+- 节点统一在启动时使用 `LogManager::GetInstance().Initialize(...)` 初始化进程日志；节点和辅助类通过 `common/logger.hpp` 提供的 `LOG_INFO(...)`、`LOG_WARN(...)`、`LOG_ERROR(...)` 宏打印日志，无需传递日志管理器。初始化前使用 spdlog 默认 logger，每个节点进程使用独立配置。
 - 文件直接放在 `directory` 指定的节点日志根目录，不再为日期创建子目录。文件名使用本地时间：`<node_name>_YYYYMMDD_HHMMSS.log`；按大小轮转后使用 `<node_name>_YYYYMMDD_HHMMSS.1.log`、`<node_name>_YYYYMMDD_HHMMSS.2.log` 等后缀。
 - 同一自然日内重启节点时，继续使用该日期最新的日志文件组；跨日后创建新的时间戳文件组。
 - 默认每个文件不超过 20 MB，每天最多 3 个文件（当前文件加轮转文件），保留最近 7 天。修改这些限制时，以 `biz_config.toml` 中的有效配置为准。

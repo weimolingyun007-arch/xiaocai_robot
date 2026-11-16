@@ -243,9 +243,9 @@ std::string Trim(std::string value) {
 
 WifiManagerNode::WifiManagerNode()
     : Node("wifi_manager"), wifi_config_(),
-      log_manager_("wifi_manager", wifi_config_.Logging()),
       service_callback_group_(
           create_callback_group(rclcpp::CallbackGroupType::MutuallyExclusive)) {
+  LogManager::GetInstance().Initialize("wifi_manager", wifi_config_.Logging());
   status_publisher_ = create_publisher<xiaocai_msgs::msg::WifiStatus>(
       "/xiaocai_robot/wifi/status", rclcpp::QoS(1).transient_local());
   get_wifi_list_service_ = create_service<xiaocai_msgs::srv::GetWifiList>(

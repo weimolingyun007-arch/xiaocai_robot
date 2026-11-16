@@ -1,7 +1,7 @@
 #pragma once
 
 #include "common/common.hpp"
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "defination/audio_stream_action.hpp"
 #include "defination/conversation_phase.hpp"
 #include "defination/music_action.hpp"
@@ -48,8 +48,7 @@ public:
   using LoginCallback = std::function<void()>;
   using AudioOutputCallback = std::function<void(const AudioPcmFrame &)>;
 
-  MusicController(MusicSettings settings, LogManager &log_manager,
-                  StatusCallback status_callback,
+  MusicController(MusicSettings settings, StatusCallback status_callback,
                   SpeechCallback speech_callback, LoginCallback login_callback,
                   AudioOutputCallback audio_output_callback = {});
   ~MusicController();
@@ -113,7 +112,6 @@ private:
   void FailJob(const Job &job, const std::string &message);
 
   MusicSettings settings_;
-  LogManager &log_manager_;
   StatusCallback status_callback_;
   SpeechCallback speech_callback_;
   LoginCallback login_callback_;

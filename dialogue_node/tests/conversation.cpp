@@ -25,7 +25,8 @@ int main(int argc, char **argv) {
     xiaocai_robot::LogManagerConfig logging;
     logging.directory = "/tmp/xiaocai_conversation_test";
     logging.console = false;
-    xiaocai_robot::LogManager log("conversation_test", logging);
+    xiaocai_robot::LogManager::GetInstance().Initialize("conversation_test",
+                                                        logging);
     std::mutex mutex;
     std::condition_variable ready;
     std::string answer;
@@ -47,7 +48,7 @@ int main(int argc, char **argv) {
       result.ok = true;
       controller->HandleMemoryResult(result);
     };
-    xiaocai_robot::DialogueController instance(settings, log, callbacks);
+    xiaocai_robot::DialogueController instance(settings, callbacks);
     controller = &instance;
     auto send = [&](const char *text, const char *expected) {
       int before;

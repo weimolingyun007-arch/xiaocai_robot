@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "common/node_readiness_publisher.hpp"
 #include "dialogue_node/dialogue_config.hpp"
 #include "dialogue_node/dialogue_controller.hpp"
@@ -63,7 +63,6 @@ private:
   void OnTtsResultCallback(const xiaocai_msgs::msg::TtsResult &message);
 
   DialogueConfig dialogue_config_;
-  LogManager log_manager_;
   common::NodeReadinessPublisher readiness_publisher_;
   rclcpp::Publisher<xiaocai_msgs::msg::TtsRequest>::SharedPtr tts_publisher_;
   rclcpp::Publisher<xiaocai_msgs::msg::ConversationState>::SharedPtr

@@ -1,6 +1,6 @@
 #pragma once
 
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 
 #include <atomic>
 #include <condition_variable>
@@ -24,8 +24,7 @@ public:
   using StatusCallback = std::function<void(const MusicLoginStatus &)>;
   using SpeechCallback = std::function<void(const std::string &)>;
 
-  MusicLoginManager(std::string cli_path, LogManager &log_manager,
-                    StatusCallback status_callback,
+  MusicLoginManager(std::string cli_path, StatusCallback status_callback,
                     SpeechCallback speech_callback);
   ~MusicLoginManager();
   void RequestLogin();
@@ -39,7 +38,6 @@ private:
   std::string RunCommand(const std::vector<std::string> &arguments);
 
   std::string cli_path_;
-  LogManager &log_manager_;
   StatusCallback status_callback_;
   SpeechCallback speech_callback_;
   std::atomic<bool> stop_;

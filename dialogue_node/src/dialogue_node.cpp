@@ -10,8 +10,9 @@ namespace xiaocai_robot {
 
 DialogueNode::DialogueNode()
     : Node("dialogue_node"), dialogue_config_(),
-      log_manager_("dialogue_node", dialogue_config_.Logging()),
       readiness_publisher_(*this, "dialogue_node"), dialogue_controller_() {
+  LogManager::GetInstance().Initialize("dialogue_node",
+                                       dialogue_config_.Logging());
   InitPublishers();
   InitSubscribers();
   InitController();
@@ -148,7 +149,7 @@ void DialogueNode::InitController() {
     PublishMusicCommand(action, query, request_id);
   };
   dialogue_controller_ = std::make_unique<DialogueController>(
-      std::move(settings), log_manager_, std::move(callbacks));
+      std::move(settings), std::move(callbacks));
 }
 
 void DialogueNode::InitTimers() {

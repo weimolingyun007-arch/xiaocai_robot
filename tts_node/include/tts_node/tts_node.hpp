@@ -1,6 +1,6 @@
 #pragma once
 #include "common/common.hpp"
-#include "common/log_manager.hpp"
+#include "common/logger.hpp"
 #include "common/node_readiness_publisher.hpp"
 #include "tts_node/tts_config.hpp"
 #include "xiaocai_msgs/msg/audio_play.hpp"
@@ -40,7 +40,6 @@ private:
   void GenerateSpeech(const std::string &text, std::uint64_t request_id);
 
   TtsConfig tts_config_;
-  LogManager log_manager_;
   common::NodeReadinessPublisher readiness_publisher_;
   const SherpaOnnxOfflineTts *tts_;
   std::string model_, lexicon_, tokens_, fsts_;

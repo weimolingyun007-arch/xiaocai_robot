@@ -23,13 +23,14 @@ double SteadySeconds() {
 
 DisplayNode::DisplayNode()
     : Node("display_node"), display_config_(),
-      log_manager_("display_node", display_config_.Logging()),
       display_window_(std::make_unique<DisplayWindow>(
           display_config_.AssetDirectory(),
           display_config_.Settings().font_family)),
       robot_state_(common::RobotState::Idle), lyrics_presenter_(),
       last_clock_update_(0.0), system_ready_(false),
       startup_music_published_(false), music_page_override_until_(0.0) {
+  LogManager::GetInstance().Initialize("display_node",
+                                       display_config_.Logging());
   display_window_->ShowStartup(StartupIndicators(SteadySeconds()),
                                SteadySeconds());
   InitPublishers();

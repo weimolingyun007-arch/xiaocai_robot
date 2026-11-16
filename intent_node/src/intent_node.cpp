@@ -74,7 +74,6 @@ const char *IntentResultName(const IntentResult &result) {
 
 IntentNode::IntentNode()
     : Node("intent_node"), intent_config_(),
-      log_manager_("intent_node", intent_config_.Logging()),
       readiness_publisher_(*this, "intent_node"),
       intent_classifier_(ResolveModelPath(intent_config_.Settings().model_path),
                          intent_config_.Settings().confidence_threshold,
@@ -83,6 +82,7 @@ IntentNode::IntentNode()
       next_memory_request_id_(0), feedback_store_ready_(false),
       last_intent_text_(), last_predicted_label_(), last_predicted_score_(0.0),
       last_intent_at_() {
+  LogManager::GetInstance().Initialize("intent_node", intent_config_.Logging());
   if (intent_config_.Settings().feedback_collection_enabled) {
     std::string error;
     feedback_store_ready_ = intent_feedback_store_.Initialize(error);

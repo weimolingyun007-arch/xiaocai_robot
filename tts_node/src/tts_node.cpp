@@ -11,10 +11,9 @@
 namespace xiaocai_robot {
 
 TtsNode::TtsNode()
-    : Node("tts_node"), tts_config_(),
-      log_manager_("tts_node", tts_config_.Logging()),
-      readiness_publisher_(*this, "tts_node"), tts_(nullptr), speaker_(2),
-      id_(0) {
+    : Node("tts_node"), tts_config_(), readiness_publisher_(*this, "tts_node"),
+      tts_(nullptr), speaker_(2), id_(0) {
+  LogManager::GetInstance().Initialize("tts_node", tts_config_.Logging());
   const auto &settings = tts_config_.Settings();
   std::string dir =
       declare_parameter<std::string>("model_dir", settings.model_dir);
