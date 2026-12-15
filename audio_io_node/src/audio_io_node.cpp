@@ -147,6 +147,32 @@ void AudioIoNode::InitServers() {
              std::shared_ptr<xiaocai_msgs::srv::GetVolume::Response> response) {
         response->percent = volume_percent_;
       });
+  volume_set_server_ = create_service<xiaocai_msgs::srv::SetVolume>(
+      "/xiaocai_robot/audio/set_volume",
+      [this](
+          const std::shared_ptr<xiaocai_msgs::srv::SetVolume::Request> request,
+          std::shared_ptr<xiaocai_msgs::srv::SetVolume::Response> response) {
+        const auto action = static_cast<common::VolumeAction>(request->action);
+        int target = volume_percent_;
+        if (action == common::VolumeAction::Up)
+          target += 10;
+        else if (action == common::VolumeAction::Down)
+          target -= 10;
+        else if (action == common::VolumeAction::Set && request->percent >= 0 &&
+                 request->percent <= 150)
+          target = request->percent;
+        else {
+          response->success = false;
+          response->percent = volume_percent_;
+          response->error = "invalid volume action or percent";
+          return;
+        }
+        response->success = SetVolume(target, true);
+        response->percent = volume_percent_;
+        if (!response->success)
+          response->error =
+              "volume setting failed; hardware may be partially updated";
+      });
 }
 
 // ROS message publishing.
@@ -292,7 +318,7 @@ void AudioIoNode::OnVolumeCommandCallback(
 }
 
 // Playback configuration and PCM helpers.
-void AudioIoNode::SetVolume(int percent, bool notify) {
+bool AudioIoNode::SetVolume(int percent, bool notify) {
   percent = std::clamp(percent, 0, 150);
   // The RK809 driver rejects writes above 252 even though its mixer advertises
   // 255.
@@ -303,7 +329,7 @@ void AudioIoNode::SetVolume(int percent, bool notify) {
                     std::to_string(dac) + "," + std::to_string(dac)});
   if (status) {
     LOG_ERROR("Cannot set playback volume: {}", status);
-    return;
+    return false;
   }
   // 100% sets the hardware DAC to full scale. Above it, add up to +6 dB in
   // the shared PCM so voice prompts and mpv music are raised together.
@@ -316,7 +342,7 @@ void AudioIoNode::SetVolume(int percent, bool notify) {
                     std::to_string(software_volume)});
   if (status) {
     LOG_ERROR("Cannot set software output gain: {}", status);
-    return;
+    return false;
   }
   volume_percent_ = percent;
   LOG_INFO("Playback volume: {}% (DAC {})", percent, dac);
@@ -325,6 +351,7 @@ void AudioIoNode::SetVolume(int percent, bool notify) {
     state.data = percent;
     volume_state_publisher_->publish(state);
   }
+  return true;
 }
 
 void AudioIoNode::MakeBeep() {

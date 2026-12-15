@@ -103,7 +103,7 @@ mkdir -p "$stage"
 tar -xzf "$archive" -C "$stage" --no-same-owner
 [[ -z "$(find "$payload" -type l -print -quit)" ]] || { echo 'Package contains a symbolic link.' >&2; exit 1; }
 
-modules=(audio_io_node memory_node intent_node dialogue_node tts_node speech_input_node music_node wifi_manager ble_manager display_node)
+modules=(audio_io_node memory_node intent_node mcp_server_node dialogue_node tts_node speech_input_node music_node wifi_manager ble_manager display_node)
 for module in "${modules[@]}"; do
   [[ -f "$payload/config/$module/biz_config.toml" ]] || { echo "Package is missing config: $module/biz_config.toml" >&2; exit 1; }
 done
@@ -115,10 +115,20 @@ for module in "${modules[@]}"; do
   missing="$(LD_LIBRARY_PATH="$payload/msgs:$payload/thirdparty:/opt/ros/humble/lib:/usr/lib/aarch64-linux-gnu" ldd "$executable" 2>&1 | grep 'not found' || true)"
   [[ -z "$missing" ]] || { printf 'Unresolved libraries for %s:\n%s\n' "$module" "$missing" >&2; exit 1; }
 done
+for plugin in "$payload"/plugins/mcp_server_node/*.so; do
+  [[ -f "$plugin" ]] || { echo 'Package is missing MCP plugins.' >&2; exit 1; }
+  missing="$(LD_LIBRARY_PATH="$payload/msgs:$payload/thirdparty:/opt/ros/humble/lib:/usr/lib/aarch64-linux-gnu" ldd "$plugin" 2>&1 | grep 'not found' || true)"
+  [[ -z "$missing" ]] || { printf 'Unresolved libraries for MCP plugin %s:\n%s\n' "$plugin" "$missing" >&2; exit 1; }
+done
 for required in \
   resource/speech/wake_ack.wav \
   resource/audio/boot_music.wav \
   config/music_node/ncm_player_compat.cjs \
+  plugins/mcp_server_node/libxiaocai_mcp_audio_control.so \
+  plugins/mcp_server_node/libxiaocai_mcp_get_weather.so \
+  plugins/mcp_server_node/libxiaocai_mcp_command_query.so \
+  plugins/mcp_server_node/libxiaocai_mcp_music_control.so \
+  plugins/mcp_server_node/libxiaocai_mcp_memory.so \
   resource/intent/intent_model.json \
   resource/display/idle.ppm \
   resource/display/listening.ppm \
@@ -157,6 +167,18 @@ if [[ -f "$unit_target" ]]; then
   unit_existed=1
 fi
 install -o lckfb -g lckfb -m 0600 "$secret_source" "$payload/resource/deepseek.env"
+# Preserve user-installed MCP plugins across runtime replacement. Bundled
+# plugin names belong to the package and are updated by the new release.
+plugin_source="$workspace/plugins/mcp_server_node"
+if [[ -d "$plugin_source" && ! -L "$plugin_source" ]]; then
+  for plugin in "$plugin_source"/*.so; do
+    [[ -f "$plugin" && ! -L "$plugin" ]] || continue
+    case "$(basename "$plugin")" in libxiaocai_mcp_get_volume.so|libxiaocai_mcp_get_music_status.so|libxiaocai_mcp_control_music.so) continue ;; esac
+    destination="$payload/plugins/mcp_server_node/$(basename "$plugin")"
+    [[ ! -e "$destination" ]] || continue
+    install -o lckfb -g lckfb -m 0755 "$plugin" "$destination"
+  done
+fi
 for suffix in '' -wal -shm -journal; do
   source_file="$database_source$suffix"
   [[ -f "$source_file" ]] || continue

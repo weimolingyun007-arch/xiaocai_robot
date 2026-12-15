@@ -1,0 +1,67 @@
+cmake_minimum_required(VERSION 3.16)
+project(mcp_server_node LANGUAGES CXX)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(ament_cmake REQUIRED)
+find_package(ament_index_cpp REQUIRED)
+find_package(rclcpp REQUIRED)
+find_package(class_loader REQUIRED)
+find_package(xiaocai_msgs REQUIRED)
+set(CXXMCP_ENABLE_HTTP ON CACHE BOOL "" FORCE)
+set(CXXMCP_ENABLE_OPENSSL ON CACHE BOOL "" FORCE)
+set(CXXMCP_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+set(CXXMCP_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+set(BUILD_TESTING OFF CACHE BOOL "" FORCE)
+add_subdirectory("${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/cxxmcp" "${CMAKE_CURRENT_BINARY_DIR}/cxxmcp" EXCLUDE_FROM_ALL)
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/include" "${CMAKE_CURRENT_SOURCE_DIR}/../common/include" "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/spdlog-1.17.0/include" "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty/tomlplusplus-3.4.0/include")
+add_executable(mcp_server_node
+  src/main.cpp
+  src/mcp_server_node.cpp
+  src/mcp_server_config.cpp
+  "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/node_config_base.cpp"
+  "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/log_manager.cpp"
+)
+# Keep the bundled header-only spdlog symbols private to this executable; ROS
+# may load a different system spdlog version in the same process.
+target_compile_options(mcp_server_node PRIVATE -fvisibility=hidden -fvisibility-inlines-hidden)
+ament_target_dependencies(mcp_server_node ament_index_cpp class_loader rclcpp xiaocai_msgs)
+target_link_libraries(mcp_server_node cxxmcp::service)
+add_library(xiaocai_mcp_audio_control SHARED src/plugins/audio_control_plugin.cpp)
+target_include_directories(xiaocai_mcp_audio_control PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
+ament_target_dependencies(xiaocai_mcp_audio_control class_loader rclcpp xiaocai_msgs)
+add_library(xiaocai_mcp_memory SHARED src/plugins/memory_plugin.cpp)
+target_include_directories(xiaocai_mcp_memory PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
+ament_target_dependencies(xiaocai_mcp_memory class_loader rclcpp xiaocai_msgs)
+install(TARGETS xiaocai_mcp_memory LIBRARY DESTINATION lib/${PROJECT_NAME}/plugins)
+add_library(xiaocai_mcp_music_control SHARED src/plugins/music_control_plugin.cpp)
+target_include_directories(xiaocai_mcp_music_control PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
+ament_target_dependencies(xiaocai_mcp_music_control class_loader rclcpp xiaocai_msgs)
+install(TARGETS xiaocai_mcp_music_control LIBRARY DESTINATION lib/${PROJECT_NAME}/plugins)
+if(CMAKE_SYSROOT)
+  set(CURL_LIBRARY "${CMAKE_SYSROOT}/usr/lib/aarch64-linux-gnu/libcurl.so.4")
+else()
+  find_library(CURL_LIBRARY NAMES curl libcurl.so.4 REQUIRED)
+endif()
+add_library(xiaocai_mcp_get_weather SHARED src/plugins/weather_plugin.cpp "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/node_config_base.cpp")
+target_include_directories(xiaocai_mcp_get_weather PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
+ament_target_dependencies(xiaocai_mcp_get_weather class_loader ament_index_cpp rclcpp)
+target_link_libraries(xiaocai_mcp_get_weather "${CURL_LIBRARY}")
+add_library(xiaocai_mcp_command_query SHARED src/plugins/command_execution_plugin.cpp "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/node_config_base.cpp")
+target_include_directories(xiaocai_mcp_command_query PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
+ament_target_dependencies(xiaocai_mcp_command_query class_loader ament_index_cpp rclcpp)
+if(CMAKE_CROSSCOMPILING AND CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64" AND
+    CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  # The ARM cross compiler can leave outlined atomic helpers unresolved in
+  # shared libraries. Use inline atomics so plugins can load on the board.
+  foreach(plugin IN ITEMS xiaocai_mcp_audio_control xiaocai_mcp_memory
+      xiaocai_mcp_music_control xiaocai_mcp_get_weather xiaocai_mcp_command_query)
+    target_compile_options(${plugin} PRIVATE -mno-outline-atomics)
+  endforeach()
+endif()
+install(TARGETS xiaocai_mcp_command_query LIBRARY DESTINATION lib/${PROJECT_NAME}/plugins)
+install(TARGETS mcp_server_node DESTINATION lib/${PROJECT_NAME})
+install(TARGETS xiaocai_mcp_audio_control LIBRARY DESTINATION lib/${PROJECT_NAME}/plugins)
+install(TARGETS xiaocai_mcp_get_weather LIBRARY DESTINATION lib/${PROJECT_NAME}/plugins)
+install(DIRECTORY include/ DESTINATION include)
+install(DIRECTORY config DESTINATION share/${PROJECT_NAME})
+ament_package()

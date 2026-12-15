@@ -1,0 +1,31 @@
+[logging]
+directory = "/userdata/log/mcp_server_node"
+level = "info"
+pattern = "%Y-%m-%d %H:%M:%S.%e [%^%l%$] [%n] %v"
+console = true
+max_file_size_mb = 20
+max_files_per_day = 3
+retention_days = 7
+
+[server]
+port = 8091
+plugin_directory = "/home/lckfb/xiaocai_robot/plugins/mcp_server_node"
+
+[weather]
+# Empty means the model must ask for a city; no IP location is inferred.
+default_city = ""
+# Each geocoding or forecast request is bounded to 1–15 seconds.
+timeout_seconds = 8
+
+# Each argument must match one of the configured regular expressions.
+[command_execution.date]
+description = "查询当前系统日期和时间；格式使用 date 的 + 格式参数，可用 -u 查询 UTC"
+executable = "/usr/bin/date"
+max_args = 2
+allowed_arg_patterns = ['^-u$', '^\+[A-Za-z0-9%:._/ -]{1,120}$']
+
+[command_execution.uptime]
+description = "查询系统运行时间；可选 -p 或 -s"
+executable = "/usr/bin/uptime"
+max_args = 1
+allowed_arg_patterns = ['^-p$', '^-s$']

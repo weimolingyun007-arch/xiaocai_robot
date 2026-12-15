@@ -1,9 +1,13 @@
-#include "dialogue_node/weather_client.hpp"
+#include "mcp_server_node/plugins/weather_plugin.hpp"
+
+#include "common/node_config_base.hpp"
 
 #include <curl/curl.h>
 
 #include <algorithm>
+#include <class_loader/register_macro.hpp>
 #include <cmath>
+#include <cstdint>
 #include <ctime>
 #include <memory>
 #include <stdexcept>
@@ -12,6 +16,12 @@
 namespace xiaocai_robot {
 
 namespace {
+class WeatherConfig : public NodeConfigBase {
+public:
+  WeatherConfig() : NodeConfigBase("mcp_server_node") {}
+  using NodeConfigBase::Document;
+};
+
 using json = nlohmann::json;
 constexpr std::size_t kMaxResponseBytes = 1024 * 1024;
 constexpr auto kGeocodingUrl = "https://geocoding-api.open-meteo.com/v1/search";
@@ -21,7 +31,7 @@ json Failure(const std::string &code, const std::string &error) {
   return {{"ok", false}, {"error_code", code}, {"error", error}};
 }
 
-bool IsCancelled(const WeatherClient::Cancelled &cancelled) {
+bool IsCancelled(const WeatherPlugin::Cancelled &cancelled) {
   return cancelled && cancelled();
 }
 
@@ -48,7 +58,7 @@ std::string UrlEncode(const std::string &value) {
   return result;
 }
 
-std::string Description(int code) {
+std::string WeatherDescription(int code) {
   switch (code) {
   case 0:
     return "晴";
@@ -119,7 +129,7 @@ double Number(const json &value, double low, double high) {
 
 struct Transfer {
   std::string response;
-  WeatherClient::Cancelled cancelled;
+  WeatherPlugin::Cancelled cancelled;
 };
 
 size_t AppendResponse(char *ptr, size_t size, size_t count, void *data) {
@@ -135,13 +145,63 @@ int AbortTransfer(void *data, curl_off_t, curl_off_t, curl_off_t, curl_off_t) {
 }
 } // namespace
 
-WeatherClient::WeatherClient(std::string default_city, int timeout_seconds,
+void WeatherPlugin::Initialize(rclcpp::Node &) {
+  WeatherConfig config;
+  if (auto value =
+          config.Document()["weather"]["default_city"].value<std::string>())
+    default_city_ = *value;
+  if (auto value =
+          config.Document()["weather"]["timeout_seconds"].value<std::int64_t>())
+    timeout_seconds_ =
+        static_cast<int>(std::clamp<std::int64_t>(*value, 1, 15));
+  if (curl_global_init(CURL_GLOBAL_DEFAULT) != CURLE_OK)
+    throw std::runtime_error("weather HTTP initialization failed");
+  curl_initialized_ = true;
+}
+WeatherPlugin::~WeatherPlugin() {
+  if (curl_initialized_)
+    curl_global_cleanup();
+}
+std::string WeatherPlugin::Name() const { return "get_weather"; }
+std::string WeatherPlugin::Description() const {
+  return "查询指定城市今天起7天内的天气；未指定城市时使用默认城市，未配置则询问"
+         "用户。day_offset为0到6。";
+}
+std::string WeatherPlugin::InputSchema() const {
+  return R"({"type":"object","properties":{"city":{"type":"string","maxLength":128},"day_offset":{"type":"integer","minimum":0,"maximum":6}},"additionalProperties":false})";
+}
+std::string WeatherPlugin::Execute(const std::string &arguments,
+                                   const Cancelled &cancelled) {
+  try {
+    auto args = nlohmann::json::parse(arguments);
+    if (!args.is_object())
+      return nlohmann::json({{"ok", false}, {"error", "invalid arguments"}})
+          .dump();
+    for (auto it = args.begin(); it != args.end(); ++it)
+      if (it.key() != "city" && it.key() != "day_offset")
+        return nlohmann::json({{"ok", false}, {"error", "unexpected argument"}})
+            .dump();
+    if ((args.contains("city") && !args["city"].is_string()) ||
+        (args.contains("day_offset") &&
+         !args["day_offset"].is_number_integer()))
+      return nlohmann::json({{"ok", false}, {"error", "invalid arguments"}})
+          .dump();
+    return Query(args.value("city", std::string{}), args.value("day_offset", 0),
+                 cancelled)
+        .dump();
+  } catch (...) {
+    return nlohmann::json({{"ok", false}, {"error", "weather query failed"}})
+        .dump();
+  }
+}
+
+WeatherPlugin::WeatherPlugin(std::string default_city, int timeout_seconds,
                              HttpGet http_get)
     : default_city_(Trim(default_city)),
       timeout_seconds_(std::clamp(timeout_seconds, 1, 15)),
       http_get_(std::move(http_get)) {}
 
-nlohmann::json WeatherClient::Query(const std::string &city, int day_offset,
+nlohmann::json WeatherPlugin::Query(const std::string &city, int day_offset,
                                     const Cancelled &cancelled) const {
   const auto name = Trim(city.empty() ? default_city_ : city);
   if (name.empty())
@@ -211,7 +271,7 @@ nlohmann::json WeatherClient::Query(const std::string &city, int day_offset,
         {"retrieved_at_unix", std::time(nullptr)},
         {"forecast",
          {{"weather_code", code},
-          {"description", Description(code)},
+          {"description", WeatherDescription(code)},
           {"temperature_min_c", Number(day("temperature_2m_min"), -100, 70)},
           {"temperature_max_c", Number(day("temperature_2m_max"), -100, 70)},
           {"precipitation_probability_percent",
@@ -231,7 +291,7 @@ nlohmann::json WeatherClient::Query(const std::string &city, int day_offset,
            Number(current.at("relative_humidity_2m"), 0, 100)},
           {"wind_speed_kmh", Number(current.at("wind_speed_10m"), 0, 500)},
           {"weather_code", current_code},
-          {"description", Description(current_code)}};
+          {"description", WeatherDescription(current_code)}};
     }
     return result;
   } catch (const std::exception &error) {
@@ -240,7 +300,7 @@ nlohmann::json WeatherClient::Query(const std::string &city, int day_offset,
   }
 }
 
-nlohmann::json WeatherClient::RequestJson(const std::string &url,
+nlohmann::json WeatherPlugin::RequestJson(const std::string &url,
                                           const Cancelled &cancelled) const {
   std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> curl(curl_easy_init(),
                                                            curl_easy_cleanup);
@@ -272,3 +332,6 @@ nlohmann::json WeatherClient::RequestJson(const std::string &url,
 }
 
 } // namespace xiaocai_robot
+
+CLASS_LOADER_REGISTER_CLASS(xiaocai_robot::WeatherPlugin,
+                            xiaocai_robot::McpPlugin)

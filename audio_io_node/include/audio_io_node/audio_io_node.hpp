@@ -8,6 +8,7 @@
 #include "xiaocai_msgs/msg/audio_stream.hpp"
 #include "xiaocai_msgs/msg/volume_command.hpp"
 #include "xiaocai_msgs/srv/get_volume.hpp"
+#include "xiaocai_msgs/srv/set_volume.hpp"
 #include <atomic>
 #include <cmath>
 #include <condition_variable>
@@ -49,7 +50,7 @@ private:
       bool notify = true);
 
   // Playback configuration and PCM helpers.
-  void SetVolume(int percent, bool notify = false);
+  bool SetVolume(int percent, bool notify = false);
   void MakeBeep();
   void MakeSilence();
 
@@ -97,6 +98,7 @@ private:
   rclcpp::Subscription<xiaocai_msgs::msg::VolumeCommand>::SharedPtr
       silent_volume_command_subscriber_;
   rclcpp::Service<xiaocai_msgs::srv::GetVolume>::SharedPtr volume_get_server_;
+  rclcpp::Service<xiaocai_msgs::srv::SetVolume>::SharedPtr volume_set_server_;
 };
 
 } // namespace xiaocai_robot

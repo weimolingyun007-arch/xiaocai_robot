@@ -1,0 +1,7 @@
+# action: 1 = increase, 2 = decrease, 3 = set percent.
+uint8 action
+int32 percent
+---
+bool success
+int32 percent
+string error

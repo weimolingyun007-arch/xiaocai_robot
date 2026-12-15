@@ -1,4 +1,4 @@
-#include "dialogue_node/weather_client.hpp"
+#include "mcp_server_node/plugins/weather_plugin.hpp"
 
 #include <curl/curl.h>
 
@@ -48,7 +48,7 @@ int main(int argc, char **argv) {
   curl_global_init(CURL_GLOBAL_DEFAULT);
   try {
     if (argc > 1) {
-      xiaocai_robot::WeatherClient real("", 10);
+      xiaocai_robot::WeatherPlugin real("", 10);
       const auto result = real.Query(argv[1], 0);
       std::cout << result.dump(2) << '\n';
       Require(result.value("ok", false), "live weather lookup failed");
@@ -66,7 +66,7 @@ int main(int argc, char **argv) {
         }
         return forecast;
       };
-      xiaocai_robot::WeatherClient client("", 8, get);
+      xiaocai_robot::WeatherPlugin client("", 8, get);
       Require(client.Query("", 0)["error_code"] == "location_required" &&
                   calls == 0,
               "missing location must not query or guess");
@@ -87,7 +87,7 @@ int main(int argc, char **argv) {
               result["date"] == "2026-10-26" &&
               result["forecast"]["temperature_max_c"] == 34,
           "forecast date and last supported day match selected array index");
-      xiaocai_robot::WeatherClient configured("深圳", 8, get);
+      xiaocai_robot::WeatherPlugin configured("深圳", 8, get);
       Require(configured.Query("", 1)["ok"], "configured default city works");
       places["results"].push_back(Place("深圳", "福建"));
       Require(client.Query("深圳", 0)["error_code"] == "location_ambiguous",
@@ -109,7 +109,7 @@ int main(int argc, char **argv) {
                       "cancelled" &&
                   calls == 0,
               "cancelled queries never access HTTP");
-      xiaocai_robot::WeatherClient broken(
+      xiaocai_robot::WeatherPlugin broken(
           "深圳", 8, [](const auto &, const auto &) -> json {
             throw std::runtime_error("timeout");
           });

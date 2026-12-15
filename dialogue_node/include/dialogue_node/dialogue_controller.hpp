@@ -9,7 +9,7 @@
 #include "defination/robot_state.hpp"
 #include "defination/volume_action.hpp"
 #include "dialogue_node/dialogue_config.hpp"
-#include "dialogue_node/weather_client.hpp"
+#include "dialogue_node/mcp_client_manager.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -103,7 +103,7 @@ private:
   void HandleMemoryCommandResult(const DialogueMemoryResult &result);
 
   // Model tool definitions and chat worker lifecycle.
-  static nlohmann::json ToolDefinitions();
+  nlohmann::json ToolDefinitions();
   bool IsGenerationCancelled(std::uint64_t generation) const;
   void EnqueueChat(const std::string &text);
   void WorkerLoop();
@@ -140,7 +140,11 @@ private:
   std::atomic<std::uint64_t> session_;
   std::uint64_t history_session_;
   std::atomic<std::uint64_t> tool_id_;
-  WeatherClient weather_client_;
+  std::unique_ptr<McpClientManager> mcp_client_;
+  bool mcp_volume_available_{false};
+  std::map<std::string, std::string> mcp_local_routes_;
+  std::vector<std::unique_ptr<McpClientManager>> mcp_external_clients_;
+  std::map<std::string, std::pair<std::size_t, std::string>> mcp_routes_;
   std::thread worker_;
   std::mutex tool_mutex_;
   std::condition_variable tool_cv_;

@@ -7,6 +7,7 @@
 #include "defination/volume_action.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdlib>
 #include <ctime>
@@ -112,8 +113,6 @@ DialogueController::DialogueController(DialogueSettings settings,
       loaded_(false), next_memory_request_id_(0), stopping_(false),
       hushed_(false), generation_(0), local_fallback_generation_(0),
       session_(0), history_session_(0), tool_id_(0),
-      weather_client_(settings_.weather_default_city,
-                      settings_.weather_timeout_seconds),
       tool_volume_pending_(false), tool_volume_result_(nullptr),
       volume_known_(false), volume_percent_(0), music_sequence_(0),
       music_state_(), conversation_phase_(common::ConversationPhase::Idle),
@@ -124,6 +123,12 @@ DialogueController::DialogueController(DialogueSettings settings,
   const auto result = curl_global_init(CURL_GLOBAL_DEFAULT);
   if (result != CURLE_OK)
     throw std::runtime_error("curl global initialization failed");
+  if (settings_.mcp_enabled)
+    mcp_client_ = std::make_unique<McpClientManager>(settings_.mcp_url);
+  if (settings_.mcp_enabled)
+    for (const auto &server : settings_.mcp_servers)
+      mcp_external_clients_.push_back(
+          std::make_unique<McpClientManager>(server.url));
   worker_ = std::thread([this] { WorkerLoop(); });
 }
 
@@ -438,46 +443,114 @@ json DialogueController::ToolDefinitions() {
   };
   const json content = {{"type", "string"},
                         {"description", "用户明确要保存或删除的记忆内容"}};
-  add("get_current_time", "查询板端当前日期、时间、星期，北京时间。询问现在时间"
-                          "或日期必须调用，不能猜测。");
-  add("get_weather",
-      "查询指定城市今天起7天内的天气。city填写用户指定的城市；省份或国家可用逗"
-      "号补充消歧。"
-      "未提供city时使用配置的默认城市；没有默认城市会返回location_"
-      "required，必须询问城市，不能猜测用户位置。"
-      "day_"
-      "offset默认0表示今天，1明天，2后天，最大6。天气结论必须依据本工具结果。",
-      {{"city", {{"type", "string"}, {"maxLength", 128}}},
-       {"day_offset", {{"type", "integer"}, {"minimum", 0}, {"maximum", 6}}}});
-  add("get_volume", "查询机器人当前实际音量百分比，不能从聊天历史推测。");
-  add("set_volume",
-      "按用户要求调整机器人音量，范围0到150；超过100会同时提高语音和音乐的数字"
-      "增益，最高额外6 dB。up/down分别增减10，set必须提供percent。",
-      {{"action", {{"type", "string"}, {"enum", {"up", "down", "set"}}}},
-       {"percent", {{"type", "integer"}, {"minimum", 0}, {"maximum", 150}}}},
-      {"action"});
-  add("control_music",
-      "控制网易云音乐。play必须提供歌曲名/"
-      "歌手或音乐类型query；暂停pause、继续resume、停止stop、下一首next、上一首"
-      "previous。",
-      {{"action",
-        {{"type", "string"},
-         {"enum", {"play", "pause", "resume", "stop", "next", "previous"}}}},
-       {"query", {{"type", "string"}}}},
-      {"action"});
-  add("get_music_status", "查询当前音乐播放状态与歌曲名。");
-  add("save_memory", "仅在用户明确要求记住信息时保存记忆。",
-      {{"content", content}}, {"content"});
-  add("forget_memory", "仅在用户明确要求忘记时删除包含content的记忆。",
-      {{"content", content}}, {"content"});
-  add("list_memories", "查询用户之前明确允许保存的记忆。");
-  add("create_reminder",
-      "按用户明确要求创建延时提醒。delay_"
-      "seconds为从现在起的秒数，1到2592000秒；时间不明确先询问用户。",
-      {{"content", {{"type", "string"}, {"description", "提醒内容"}}},
-       {"delay_seconds",
-        {{"type", "integer"}, {"minimum", 1}, {"maximum", 2592000}}}},
-      {"content", "delay_seconds"});
+  mcp_volume_available_ = false;
+  mcp_local_routes_.clear();
+  if (mcp_client_) {
+    try {
+      for (const auto &tool : mcp_client_->Tools()) {
+        const bool volume = tool.name == "audio_control";
+        const bool music_status = tool.name == "get_music_status";
+        const bool weather = tool.name == "get_weather";
+        const bool music_control = tool.name == "music_control";
+        const bool command_execution = tool.name == "execute_command";
+        const auto model_name = (volume || music_status || weather ||
+                                 music_control || command_execution)
+                                    ? tool.name
+                                    : "xiaocai_" + tool.name;
+        if (model_name.size() > 64 ||
+            !std::all_of(model_name.begin(), model_name.end(),
+                         [](unsigned char ch) {
+                           return std::isalnum(ch) || ch == '_' || ch == '-';
+                         }) ||
+            mcp_local_routes_.count(model_name))
+          continue;
+        auto schema = json::parse(tool.schema_json);
+        tools.push_back({{"type", "function"},
+                         {"function",
+                          {{"name", model_name},
+                           {"description", tool.description},
+                           {"parameters", schema}}}});
+        mcp_local_routes_[model_name] = tool.name;
+        if (volume)
+          mcp_volume_available_ = true;
+      }
+    } catch (const std::exception &error) {
+      LOG_WARN("MCP tool discovery failed: {}", error.what());
+    }
+  }
+  if (!mcp_local_routes_.count("execute_command"))
+    add("get_current_time",
+        "查询板端当前日期、时间、星期。询问现在时间或日期必须调用，不能猜测。");
+  if (!mcp_volume_available_)
+    add("get_volume", "查询机器人当前实际音量百分比，不能从聊天历史推测。");
+  if (!mcp_local_routes_.count("get_weather"))
+    add("get_weather", "查询天气；若服务不可用应如实告知用户。",
+        {{"city", {{"type", "string"}, {"maxLength", 128}}},
+         {"day_offset",
+          {{"type", "integer"}, {"minimum", 0}, {"maximum", 6}}}});
+  mcp_routes_.clear();
+  for (std::size_t i = 0; i < mcp_external_clients_.size(); ++i) {
+    const auto &server = settings_.mcp_servers[i];
+    try {
+      for (const auto &tool : mcp_external_clients_[i]->Tools()) {
+        if (std::find(server.tools.begin(), server.tools.end(), tool.name) ==
+            server.tools.end())
+          continue;
+        const auto name = "mcp_" + server.name + "_" + tool.name;
+        if (name.size() > 64 ||
+            !std::all_of(name.begin(), name.end(),
+                         [](unsigned char ch) {
+                           return std::isalnum(ch) || ch == '_' || ch == '-';
+                         }) ||
+            mcp_routes_.count(name))
+          continue;
+        auto schema = json::parse(tool.schema_json);
+        tools.push_back({{"type", "function"},
+                         {"function",
+                          {{"name", name},
+                           {"description", tool.description},
+                           {"parameters", schema}}}});
+        mcp_routes_[name] = {i, tool.name};
+      }
+    } catch (const std::exception &error) {
+      LOG_WARN("MCP server {} unavailable: {}", server.name, error.what());
+    }
+  }
+  if (!mcp_volume_available_)
+    add("set_volume",
+        "按用户要求调整机器人音量，范围0到150；超过100会同时提高语音和音乐的数"
+        "字"
+        "增益，最高额外6 dB。up/down分别增减10，set必须提供percent。",
+        {{"action", {{"type", "string"}, {"enum", {"up", "down", "set"}}}},
+         {"percent", {{"type", "integer"}, {"minimum", 0}, {"maximum", 150}}}},
+        {"action"});
+  if (!mcp_local_routes_.count("music_control"))
+    add("control_music",
+        "控制网易云音乐。play必须提供歌曲名/"
+        "歌手或音乐类型query；暂停pause、继续resume、停止stop、下一首next、上一"
+        "首"
+        "previous。",
+        {{"action",
+          {{"type", "string"},
+           {"enum", {"play", "pause", "resume", "stop", "next", "previous"}}}},
+         {"query", {{"type", "string"}}}},
+        {"action"});
+  if (!mcp_local_routes_.count("music_control"))
+    add("get_music_status", "查询当前音乐播放状态与歌曲名。");
+  if (!mcp_local_routes_.count("xiaocai_memory")) {
+    add("save_memory", "仅在用户明确要求记住信息时保存记忆。",
+        {{"content", content}}, {"content"});
+    add("forget_memory", "仅在用户明确要求忘记时删除包含content的记忆。",
+        {{"content", content}}, {"content"});
+    add("list_memories", "查询用户之前明确允许保存的记忆。");
+    add("create_reminder",
+        "按用户明确要求创建延时提醒。delay_"
+        "seconds为从现在起的秒数，1到2592000秒；时间不明确先询问用户。",
+        {{"content", {{"type", "string"}, {"description", "提醒内容"}}},
+         {"delay_seconds",
+          {{"type", "integer"}, {"minimum", 1}, {"maximum", 2592000}}}},
+        {"content", "delay_seconds"});
+  }
   return tools;
 }
 
@@ -583,6 +656,42 @@ json DialogueController::ExecuteTool(const std::string &name, const json &args,
   if (IsGenerationCancelled(generation))
     return Failure("cancelled");
   try {
+    auto local_route = mcp_local_routes_.find(name);
+    if (local_route != mcp_local_routes_.end() && mcp_client_) {
+      std::string text;
+      try {
+        text = mcp_client_->Call(local_route->second, args.dump());
+      } catch (const std::exception &error) {
+        if (name == "music_control" || name == "audio_control" ||
+            name == "xiaocai_memory")
+          return Failure(std::string("MCP call failed; operation may have "
+                                     "occurred, do not retry automatically: ") +
+                         error.what());
+        throw;
+      }
+      auto result = json::parse(text, nullptr, false);
+      if (result.is_object()) {
+        if (name == "music_control" && args.value("action", "") != "status" &&
+            result.value("ok", false) &&
+            result.value("state", -1) ==
+                static_cast<int>(common::MusicState::Playing))
+          music_started = true;
+        return result;
+      }
+      return {{"ok", true},
+              {"content", result.is_discarded() ? json(text) : result}};
+    }
+    auto route = mcp_routes_.find(name);
+    if (route != mcp_routes_.end()) {
+      const auto &target = route->second;
+      auto text =
+          mcp_external_clients_[target.first]->Call(target.second, args.dump());
+      auto result = json::parse(text, nullptr, false);
+      if (result.is_object())
+        return result;
+      return {{"ok", true},
+              {"content", result.is_discarded() ? json(text) : result}};
+    }
     if (name == "get_current_time") {
       ValidateKeys(args, {});
       const auto epoch = std::time(nullptr);
@@ -602,10 +711,7 @@ json DialogueController::ExecuteTool(const std::string &name, const json &args,
     }
     if (name == "get_weather") {
       ValidateKeys(args, {"city", "day_offset"});
-      return weather_client_.Query(
-          TextArg(args, "city", false),
-          args.contains("day_offset") ? IntArg(args, "day_offset", 0, 6) : 0,
-          [this, generation] { return IsGenerationCancelled(generation); });
+      return Failure("weather plugin unavailable");
     }
     if (name == "get_volume") {
       ValidateKeys(args, {});

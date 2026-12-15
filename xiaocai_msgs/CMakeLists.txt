@@ -33,6 +33,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "msg/NodeReadiness.msg"
   "srv/GetWifiList.srv"
   "srv/GetVolume.srv"
+  "srv/SetVolume.srv"
   "srv/ConnectWifi.srv"
   "srv/GetWifiStatus.srv"
   "srv/ScanBle.srv"

@@ -21,7 +21,6 @@ int main(int argc, char **argv) {
     const auto base = std::string("http://127.0.0.1:") + argv[1];
     settings.local_api_url = base + "/local";
     settings.api_url = base + "/cloud";
-    settings.weather_default_city.clear();
     xiaocai_robot::LogManagerConfig logging;
     logging.directory = "/tmp/xiaocai_conversation_test";
     logging.console = false;
