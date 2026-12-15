@@ -124,6 +124,7 @@ for required in \
   resource/speech/wake_ack.wav \
   resource/audio/boot_music.wav \
   config/music_node/ncm_player_compat.cjs \
+  config/music_node/ncm_prefetch.lua \
   plugins/mcp_server_node/libxiaocai_mcp_audio_control.so \
   plugins/mcp_server_node/libxiaocai_mcp_get_weather.so \
   plugins/mcp_server_node/libxiaocai_mcp_command_query.so \

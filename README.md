@@ -211,6 +211,8 @@ sudo bash bringup/ota/install_autostart.sh
 
 音乐控制器仅对自己的 CLI 子进程加载 `config/music_node/ncm_player_compat.cjs`：适配已安装的官方 CLI 0.1.7 的请求超时，并强制 MPV 输出 PCM 管道。其他 CLI 版本会拒绝使用该解码适配，需要升级适配后再启用；未修改安装的 CLI 或账号文件。`audio_io_node` 从自己的 `biz_config.toml` 解析 ALSA 参数，再由节点内的 `alsa_pcm.hpp` 转为 ALSA 原生格式；文件语音和 ROS PCM 流的 aplay 共用同一 PCM/softvol 输出。
 
+为避免在线播放时单条连接持续低于歌曲码率，适配器给 MPV 加载 `ncm_prefetch.lua`。它用 `curl` 把当前 `*.music.126.net` 歌曲的压缩数据预取到 `/dev/shm`，由 `prlimit` 限制单曲最多 12 MiB。MPV 打开文件后立即移除文件名，关闭文件描述符后释放内存。预取会增加起播等待，单次最多 6 秒，连接失败、低速超时或中断时最多重试一次。超限、预取失败或其他来源仍由 MPV 直接读取，此时仍可能遇到网络卡顿。可在安装了 MPV 的 Linux 环境运行 `bash music_node/tests/prefetch.sh` 离线检查预取和回退。
+
 `MusicLoginManager` 独立检查网易云登录状态。正常时每 60 秒检查；需要授权时调用官方 `ncm-cli login --background`，将登录链接发布到保留的 `/music/login` 话题，并语音提示扫码。`display_node` 使用 `thirdparty/qrcodegen-1.8.0` 中的 [MIT 二维码生成库](https://github.com/nayuki/QR-Code-generator/tree/v1.8.0/cpp) 在本地画码，保留白色留边；登录页优先于表情与歌词。等待授权时每 3 秒检查，二维码每 120 秒更新；临时网络失败显示重试提示，15 秒后重试，不把网络异常直接当成退出登录。确认登录后自动关闭二维码页。
 
 登录和授权必须由用户在网易云音乐 App 中确认。CLI 凭证仍保存在板端原位置，机器人消息、日志和运行包不包含 token 或私钥。登录提示生成时仍遵循现有静音规则；已执行“闭嘴”或处于启动待机时，不强制解除音频静默。

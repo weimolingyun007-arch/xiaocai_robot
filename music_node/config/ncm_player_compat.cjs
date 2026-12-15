@@ -38,6 +38,7 @@ if (pcmFifo) {
   childProcess.spawn = function (command, args = [], options) {
     if (path.basename(String(command)) === 'mpv') {
       args = [...args,
+        '--script=' + path.join(__dirname, 'ncm_prefetch.lua'),
         '--ao=pcm', '--ao-pcm-file=' + pcmFifo, '--ao-pcm-waveheader=no',
         '--audio-format=s16',
         '--audio-samplerate=' + (process.env.XIAOCAI_MUSIC_PCM_RATE || '48000'),
