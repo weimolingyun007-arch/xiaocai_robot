@@ -5,23 +5,23 @@
 #include <X11/Xft/Xft.h>
 #include <X11/Xlib.h>
 #include <X11/Xutil.h>
+#include <webp/demux.h>
 
 #include <algorithm>
 #include <array>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <ctime>
 #include <fstream>
-#include <limits>
+#include <iostream>
 #include <new>
 #include <optional>
 #include <stdexcept>
 #include <string>
-#include <unordered_map>
 #include <vector>
 
 namespace xiaocai_robot {
@@ -43,6 +43,37 @@ constexpr int kVolumeGestureTop = 120;
 constexpr int kVolumeGestureBottom = 405;
 constexpr double kVolumeVisibleSeconds = 1.4;
 constexpr double kPi = 3.14159265358979323846;
+constexpr int kDisplayWidth = 800;
+constexpr int kDisplayHeight = 480;
+constexpr int kStatusHeight = 40;
+constexpr std::size_t kExpressionCacheBytes = 32 * 1024 * 1024;
+constexpr std::size_t kMaxCachedFrames = 180;
+
+struct ExpressionBounds {
+  int left = kDisplayWidth;
+  int top = kDisplayHeight;
+  int right = 0;
+  int bottom = 0;
+
+  bool Empty() const { return left >= right || top >= bottom; }
+  int Width() const { return right - left; }
+  int Height() const { return bottom - top; }
+
+  ExpressionBounds Union(const ExpressionBounds &other) const {
+    if (Empty())
+      return other;
+    if (other.Empty())
+      return *this;
+    return {std::min(left, other.left), std::min(top, other.top),
+            std::max(right, other.right), std::max(bottom, other.bottom)};
+  }
+};
+
+struct ExpressionFrame {
+  int end_ms;
+  ExpressionBounds bounds;
+  Pixmap pixmap;
+};
 
 double SteadySeconds() {
   return std::chrono::duration<double>(
@@ -74,51 +105,6 @@ std::string FormatRate(double bytes_per_second) {
   return text;
 }
 
-struct RgbImage {
-  unsigned int width{};
-  unsigned int height{};
-  std::vector<std::uint8_t> pixels;
-};
-
-std::string ReadPpmToken(std::istream &input) {
-  std::string token;
-  while (input >> std::ws && input.peek() == '#')
-    input.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-  if (!(input >> token))
-    throw std::runtime_error("Unexpected end of PPM header");
-  return token;
-}
-
-RgbImage LoadPpm(const std::filesystem::path &path) {
-  std::ifstream input(path, std::ios::binary);
-  if (!input)
-    throw std::runtime_error("Cannot open image: " + path.string());
-
-  if (ReadPpmToken(input) != "P6")
-    throw std::runtime_error("Expected a binary PPM image: " + path.string());
-
-  RgbImage image;
-  image.width = static_cast<unsigned int>(std::stoul(ReadPpmToken(input)));
-  image.height = static_cast<unsigned int>(std::stoul(ReadPpmToken(input)));
-  if (ReadPpmToken(input) != "255" || image.width != 800 || image.height != 480)
-    throw std::runtime_error("Unexpected PPM dimensions or color range: " +
-                             path.string());
-
-  char separator = 0;
-  input.get(separator);
-  if (separator == '\r' && input.peek() == '\n')
-    input.get(separator);
-  if (!std::isspace(static_cast<unsigned char>(separator)))
-    throw std::runtime_error("Invalid PPM header separator: " + path.string());
-
-  image.pixels.resize(static_cast<std::size_t>(image.width) * image.height * 3);
-  input.read(reinterpret_cast<char *>(image.pixels.data()),
-             static_cast<std::streamsize>(image.pixels.size()));
-  if (input.gcount() != static_cast<std::streamsize>(image.pixels.size()))
-    throw std::runtime_error("Incomplete PPM pixel data: " + path.string());
-  return image;
-}
-
 unsigned long ScaleChannel(std::uint8_t value, unsigned long mask) {
   if (mask == 0)
     return 0;
@@ -129,37 +115,75 @@ unsigned long ScaleChannel(std::uint8_t value, unsigned long mask) {
   return (scaled << shift) & mask;
 }
 
-XImage *CreateXImage(Display *display, Visual *visual, int depth,
-                     const RgbImage &source) {
+struct XImageDeleter {
+  void operator()(XImage *image) const { XDestroyImage(image); }
+};
+using XImagePtr = std::unique_ptr<XImage, XImageDeleter>;
+
+XImagePtr CreateXImage(Display *display, Visual *visual, int depth) {
   XImage *image =
       XCreateImage(display, visual, static_cast<unsigned int>(depth), ZPixmap,
-                   0, nullptr, source.width, source.height, 32, 0);
+                   0, nullptr, 800, 480, 32, 0);
   if (!image)
     throw std::runtime_error("XCreateImage failed");
+  XImagePtr owned_image(image);
 
   image->red_mask = visual->red_mask;
   image->green_mask = visual->green_mask;
   image->blue_mask = visual->blue_mask;
   image->data = static_cast<char *>(std::calloc(
-      static_cast<std::size_t>(image->bytes_per_line), source.height));
-  if (!image->data) {
-    XDestroyImage(image);
+      static_cast<std::size_t>(image->bytes_per_line), image->height));
+  if (!image->data)
     throw std::bad_alloc();
-  }
+  return owned_image;
+}
 
-  for (unsigned int y = 0; y < source.height; ++y) {
-    for (unsigned int x = 0; x < source.width; ++x) {
-      const std::size_t offset =
-          (static_cast<std::size_t>(y) * source.width + x) * 3;
-      const unsigned long pixel =
-          ScaleChannel(source.pixels[offset], image->red_mask) |
-          ScaleChannel(source.pixels[offset + 1], image->green_mask) |
-          ScaleChannel(source.pixels[offset + 2], image->blue_mask);
-      XPutPixel(image, static_cast<int>(x), static_cast<int>(y), pixel);
+ExpressionBounds FindExpressionBounds(const std::uint8_t *pixels) {
+  ExpressionBounds bounds;
+  for (int y = kStatusHeight; y < kDisplayHeight; ++y) {
+    const auto *row = pixels + y * kDisplayWidth * 4;
+    for (int x = 0; x < kDisplayWidth; ++x, row += 4) {
+      if ((row[0] | row[1] | row[2]) == 0)
+        continue;
+      bounds.left = std::min(bounds.left, x);
+      bounds.right = std::max(bounds.right, x + 1);
+      bounds.top = std::min(bounds.top, y);
+      bounds.bottom = y + 1;
     }
   }
-  return image;
+  return bounds;
 }
+
+void CopyPixels(XImage &image, const std::uint8_t *pixels,
+                const ExpressionBounds &bounds) {
+  if (image.depth == 24 && image.bits_per_pixel == 32 &&
+      image.byte_order == LSBFirst && image.red_mask == 0xff0000 &&
+      image.green_mask == 0xff00 && image.blue_mask == 0xff) {
+    // The decoder produces premultiplied BGRA. X11 ignores the padding byte.
+    for (int y = bounds.top; y < bounds.bottom; ++y)
+      std::memcpy(image.data + y * image.bytes_per_line + bounds.left * 4,
+                  pixels + (y * image.width + bounds.left) * 4,
+                  bounds.Width() * 4);
+    return;
+  }
+
+  std::array<unsigned long, 256> red, green, blue;
+  for (unsigned index = 0; index < red.size(); ++index) {
+    red[index] = ScaleChannel(index, image.red_mask);
+    green[index] = ScaleChannel(index, image.green_mask);
+    blue[index] = ScaleChannel(index, image.blue_mask);
+  }
+  for (int y = bounds.top; y < bounds.bottom; ++y) {
+    const auto *row = pixels + (y * image.width + bounds.left) * 4;
+    for (int x = bounds.left; x < bounds.right; ++x, row += 4) {
+      const unsigned long pixel = red[row[2]] | green[row[1]] | blue[row[0]];
+      XPutPixel(&image, x, y, pixel);
+    }
+  }
+}
+
+using AnimationDecoder =
+    std::unique_ptr<WebPAnimDecoder, decltype(&WebPAnimDecoderDelete)>;
 
 } // namespace
 
@@ -185,6 +209,12 @@ struct DisplayWindow::State {
   void UpdateVolumeVisibility();
   bool UpdateClock();
   void DrawLogin();
+  void OpenExpression(const std::string &name);
+  void ClearExpressionCache();
+  ExpressionFrame CacheExpressionFrame(int end_ms, const std::uint8_t *pixels,
+                                       const ExpressionBounds &bounds);
+  void DrawExpression();
+  void PresentStatus();
   void Present();
 
   Display *display;
@@ -195,8 +225,21 @@ struct DisplayWindow::State {
   std::array<XftFont *, 4> fonts;
   std::array<XftColor, 5> colors;
   std::size_t color_count;
-  std::unordered_map<std::string, XImage *> images;
+  std::filesystem::path asset_directory;
+  XImagePtr expression_image;
+  // The compressed bytes must outlive the decoder.
+  std::vector<std::uint8_t> expression_data;
+  AnimationDecoder expression_decoder{nullptr, WebPAnimDecoderDelete};
   std::string active_image;
+  std::chrono::steady_clock::time_point expression_started;
+  std::vector<ExpressionFrame> expression_frames;
+  std::size_t expression_cache_bytes{0};
+  std::size_t expression_next_frame{0};
+  int expression_frame_end_ms{0};
+  bool expression_cache_enabled{true};
+  bool expression_cache_complete{false};
+  bool expression_first_frame{false};
+  ExpressionBounds displayed_expression;
   bool music_mode;
   bool startup_mode;
   std::array<bool, 3> startup_indicators;
@@ -225,11 +268,8 @@ struct DisplayWindow::State {
 };
 
 DisplayWindow::State::~State() {
-  for (auto &[name, image] : images) {
-    (void)name;
-    if (image)
-      XDestroyImage(image);
-  }
+  ClearExpressionCache();
+  expression_image.reset();
   if (display) {
     if (text_draw)
       XftDrawDestroy(text_draw);
@@ -543,6 +583,188 @@ void DisplayWindow::State::DrawLogin() {
   }
 }
 
+void DisplayWindow::State::ClearExpressionCache() {
+  for (const auto &frame : expression_frames)
+    if (frame.pixmap)
+      XFreePixmap(display, frame.pixmap);
+  expression_frames.clear();
+  expression_cache_bytes = 0;
+}
+
+void DisplayWindow::State::OpenExpression(const std::string &name) {
+  expression_first_frame = true;
+  displayed_expression = {};
+  expression_started = std::chrono::steady_clock::now();
+  expression_next_frame = 0;
+  expression_frame_end_ms = 0;
+  if (expression_cache_complete && active_image == name)
+    return;
+
+  ClearExpressionCache();
+  expression_decoder.reset();
+  expression_cache_enabled = true;
+  expression_cache_complete = false;
+  active_image = name;
+  const auto path = asset_directory / (name + ".webp");
+  std::ifstream input(path, std::ios::binary | std::ios::ate);
+  const auto size = input.tellg();
+  // Check the file and canvas before the decoder allocates frame buffers.
+  if (size > 0 && size <= 8 * 1024 * 1024) {
+    expression_data.resize(static_cast<std::size_t>(size));
+    input.seekg(0);
+    if (input.read(reinterpret_cast<char *>(expression_data.data()), size)) {
+      const WebPData data{expression_data.data(), expression_data.size()};
+      std::unique_ptr<WebPDemuxer, decltype(&WebPDemuxDelete)> demux(
+          WebPDemux(&data), WebPDemuxDelete);
+      if (demux && WebPDemuxGetI(demux.get(), WEBP_FF_CANVAS_WIDTH) == 800 &&
+          WebPDemuxGetI(demux.get(), WEBP_FF_CANVAS_HEIGHT) == 480) {
+        WebPAnimDecoderOptions options;
+        if (WebPAnimDecoderOptionsInit(&options)) {
+          options.color_mode = MODE_bgrA;
+          expression_decoder.reset(WebPAnimDecoderNew(&data, &options));
+        }
+      }
+    }
+  }
+  expression_started = std::chrono::steady_clock::now();
+  if (!expression_decoder)
+    std::cerr << "Cannot load display expression: " << path << '\n';
+}
+
+ExpressionFrame DisplayWindow::State::CacheExpressionFrame(
+    int end_ms, const std::uint8_t *pixels, const ExpressionBounds &bounds) {
+  ExpressionFrame frame{end_ms, bounds, 0};
+  if (!expression_cache_enabled)
+    return frame;
+
+  const auto bytes = bounds.Empty() ? 0 : bounds.Width() * bounds.Height() * 4u;
+  if (expression_frames.size() >= kMaxCachedFrames ||
+      expression_cache_bytes + bytes > kExpressionCacheBytes) {
+    ClearExpressionCache();
+    expression_cache_enabled = false;
+    return frame;
+  }
+
+  if (bytes) {
+    frame.pixmap = XCreatePixmap(display, buffer, bounds.Width(),
+                                 bounds.Height(), expression_image->depth);
+    CopyPixels(*expression_image, pixels, bounds);
+    XPutImage(display, frame.pixmap, graphics_context, expression_image.get(),
+              bounds.left, bounds.top, 0, 0, bounds.Width(), bounds.Height());
+  }
+  expression_frames.push_back(frame);
+  expression_cache_bytes += bytes;
+  return frame;
+}
+
+void DisplayWindow::State::DrawExpression() {
+  auto elapsed = std::chrono::duration_cast<std::chrono::milliseconds>(
+                     std::chrono::steady_clock::now() - expression_started)
+                     .count();
+  if (elapsed < expression_frame_end_ms)
+    return;
+
+  if (expression_decoder && elapsed - expression_frame_end_ms > 500) {
+    WebPAnimDecoderReset(expression_decoder.get());
+    ClearExpressionCache();
+    expression_started += std::chrono::milliseconds(elapsed);
+    expression_frame_end_ms = 0;
+    elapsed = 0;
+  }
+
+  const std::uint8_t *decoded_pixels = nullptr;
+  ExpressionFrame frame{};
+  while (expression_cache_complete || expression_decoder) {
+    if (expression_cache_complete) {
+      const auto loop_ms = expression_frames.back().end_ms;
+      if (elapsed >= loop_ms) {
+        expression_started +=
+            std::chrono::milliseconds(elapsed - elapsed % loop_ms);
+        elapsed %= loop_ms;
+        expression_next_frame = 0;
+      }
+      while (expression_frames[expression_next_frame].end_ms <= elapsed)
+        ++expression_next_frame;
+      frame = expression_frames[expression_next_frame++];
+      expression_frame_end_ms = frame.end_ms;
+      break;
+    }
+
+    if (!WebPAnimDecoderHasMoreFrames(expression_decoder.get())) {
+      if (expression_cache_enabled && !expression_frames.empty()) {
+        expression_cache_complete = true;
+        expression_decoder.reset();
+        expression_data.clear();
+        continue;
+      }
+      WebPAnimDecoderReset(expression_decoder.get());
+      expression_started += std::chrono::milliseconds(expression_frame_end_ms);
+      elapsed -= expression_frame_end_ms;
+      expression_frame_end_ms = 0;
+    }
+    std::uint8_t *pixels;
+    int end_ms;
+    if (!WebPAnimDecoderGetNext(expression_decoder.get(), &pixels, &end_ms) ||
+        end_ms <= expression_frame_end_ms) {
+      std::cerr << "Cannot decode display expression: " << active_image << '\n';
+      expression_decoder.reset();
+      ClearExpressionCache();
+      frame = {};
+      break;
+    }
+    expression_frame_end_ms = end_ms;
+    frame = CacheExpressionFrame(end_ms, pixels, FindExpressionBounds(pixels));
+    decoded_pixels = pixels;
+    if (elapsed < end_ms)
+      break;
+  }
+
+  const auto changed = displayed_expression.Union(frame.bounds);
+  XSetForeground(display, graphics_context,
+                 BlackPixel(display, DefaultScreen(display)));
+  if (expression_first_frame) {
+    XFillRectangle(display, buffer, graphics_context, 0, kStatusHeight,
+                   kDisplayWidth, kDisplayHeight - kStatusHeight);
+  } else if (!displayed_expression.Empty()) {
+    XFillRectangle(display, buffer, graphics_context, displayed_expression.left,
+                   displayed_expression.top, displayed_expression.Width(),
+                   displayed_expression.Height());
+  }
+  displayed_expression = frame.bounds;
+  if (!frame.bounds.Empty()) {
+    const auto &bounds = frame.bounds;
+    if (frame.pixmap) {
+      XCopyArea(display, frame.pixmap, buffer, graphics_context, 0, 0,
+                bounds.Width(), bounds.Height(), bounds.left, bounds.top);
+    } else if (decoded_pixels) {
+      CopyPixels(*expression_image, decoded_pixels, bounds);
+      XPutImage(display, buffer, graphics_context, expression_image.get(),
+                bounds.left, bounds.top, bounds.left, bounds.top,
+                bounds.Width(), bounds.Height());
+    }
+  }
+  if (expression_first_frame) {
+    expression_first_frame = false;
+    Present();
+  } else if (!changed.Empty()) {
+    XCopyArea(display, buffer, window, graphics_context, changed.left,
+              changed.top, changed.Width(), changed.Height(), changed.left,
+              changed.top);
+    XFlush(display);
+  }
+}
+
+void DisplayWindow::State::PresentStatus() {
+  if (startup_mode || login_required || music_mode || active_image.empty()) {
+    Present();
+    return;
+  }
+  DrawStatusBar();
+  XCopyArea(display, buffer, window, graphics_context, 0, 0, kDisplayWidth,
+            kStatusHeight, 0, 0);
+  XFlush(display);
+}
+
 void DisplayWindow::State::Present() {
   if (startup_mode)
     DrawStartup();
@@ -580,8 +802,10 @@ DisplayWindow::DisplayWindow(std::filesystem::path asset_directory,
                ExposureMask | StructureNotifyMask | ButtonPressMask |
                    ButtonReleaseMask | PointerMotionMask);
   XStoreName(state_->display, state_->window, "Xiaocai Display");
-  state_->graphics_context =
-      XCreateGC(state_->display, state_->window, 0, nullptr);
+  XGCValues graphics_values{};
+  graphics_values.graphics_exposures = False;
+  state_->graphics_context = XCreateGC(state_->display, state_->window,
+                                       GCGraphicsExposures, &graphics_values);
   state_->buffer =
       XCreatePixmap(state_->display, state_->window, width, height, depth);
   state_->text_draw =
@@ -608,13 +832,8 @@ DisplayWindow::DisplayWindow(std::filesystem::path asset_directory,
       throw std::runtime_error("Cannot allocate display text colors");
     ++state_->color_count;
   }
-  const std::array<std::string, 6> names{"idle",     "listening", "thinking",
-                                         "speaking", "quiet",     "muted"};
-  for (const auto &name : names) {
-    const auto source = LoadPpm(asset_directory / (name + ".ppm"));
-    state_->images.emplace(
-        name, CreateXImage(state_->display, visual, depth, source));
-  }
+  state_->asset_directory = std::move(asset_directory);
+  state_->expression_image = CreateXImage(state_->display, visual, depth);
   XMapRaised(state_->display, state_->window);
   XFlush(state_->display);
 }
@@ -622,13 +841,14 @@ DisplayWindow::DisplayWindow(std::filesystem::path asset_directory,
 DisplayWindow::~DisplayWindow() = default;
 
 void DisplayWindow::ShowImage(const std::string &image_name) {
-  if (!state_->music_mode && !state_->startup_mode &&
-      state_->active_image == image_name)
+  if (state_->login_required)
     return;
-  const auto found = state_->images.find(image_name);
-  if (found == state_->images.end())
-    throw std::runtime_error("Unknown display expression: " + image_name);
-  state_->active_image = image_name;
+  if (!state_->music_mode && !state_->startup_mode &&
+      state_->active_image == image_name) {
+    if (state_->expression_decoder || state_->expression_cache_complete)
+      state_->DrawExpression();
+    return;
+  }
   if (state_->dragging_volume)
     XUngrabPointer(state_->display, CurrentTime);
   state_->dragging_volume = false;
@@ -637,9 +857,8 @@ void DisplayWindow::ShowImage(const std::string &image_name) {
   state_->music_mode = false;
   state_->startup_mode = false;
   state_->music_signature.clear();
-  XPutImage(state_->display, state_->buffer, state_->graphics_context,
-            found->second, 0, 0, 0, 0, 800, 480);
-  state_->Present();
+  state_->OpenExpression(image_name);
+  state_->DrawExpression();
 }
 
 void DisplayWindow::ShowStartup(const std::array<bool, 3> &indicators,
@@ -753,7 +972,7 @@ void DisplayWindow::ShowWifiStatus(
       old.reconnect_state == status.reconnect_state)
     return;
   state_->wifi_status = status;
-  state_->Present();
+  state_->PresentStatus();
 }
 
 void DisplayWindow::ShowBleStatus(const xiaocai_msgs::msg::BleStatus &status) {
@@ -763,12 +982,12 @@ void DisplayWindow::ShowBleStatus(const xiaocai_msgs::msg::BleStatus &status) {
       old.connected_name == status.connected_name)
     return;
   state_->ble_status = status;
-  state_->Present();
+  state_->PresentStatus();
 }
 
 void DisplayWindow::RefreshClock() {
   if (state_->UpdateClock())
-    state_->Present();
+    state_->PresentStatus();
 }
 
 void DisplayWindow::SetMusicControlCallback(

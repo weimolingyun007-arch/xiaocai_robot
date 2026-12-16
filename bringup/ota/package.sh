@@ -33,8 +33,8 @@ install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_music_control.so
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_memory.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_memory.so"
 install -D -m 0644 "$workspace/intent_node/assets/intent_model.json" "$payload/resource/intent/intent_model.json"
 for expression in idle listening thinking speaking quiet muted; do
-  install -D -m 0644 "$workspace/display_node/assets/$expression.ppm" \
-    "$payload/resource/display/$expression.ppm"
+  install -D -m 0644 "$workspace/display_node/assets/$expression.webp" \
+    "$payload/resource/display/$expression.webp"
 done
 
 modules=(audio_io_node memory_node intent_node mcp_server_node dialogue_node tts_node speech_input_node music_node wifi_manager ble_manager display_node)
@@ -182,7 +182,7 @@ BEGIN {
   if (path == "xiaocai_robot/bringup/scripts/stop_all_node.sh") { stop_script++; next }
   if (path == "xiaocai_robot/bringup/systemd/xiaocai.service") { service_unit++; next }
   if (count >= 4 && part[1] == "xiaocai_robot" && part[2] == "resource" && (part[3] == "speech" || part[3] == "tts")) { assets++; next }
-  if (count == 4 && part[1] == "xiaocai_robot" && part[2] == "resource" && part[3] == "display" && part[4] ~ /^(idle|listening|thinking|speaking|quiet|muted)\.ppm$/) { display_assets++; next }
+  if (count == 4 && part[1] == "xiaocai_robot" && part[2] == "resource" && part[3] == "display" && part[4] ~ /^(idle|listening|thinking|speaking|quiet|muted)\.webp$/) { display_assets++; next }
   if (path == "xiaocai_robot/resource/audio/boot_music.wav") { boot_music++; next }
   if (path == "xiaocai_robot/resource/intent/intent_model.json") { intent_model++; next }
   print "Unexpected package entry: " path > "/dev/stderr"

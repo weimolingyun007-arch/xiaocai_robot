@@ -12,6 +12,8 @@ find_package(std_msgs REQUIRED)
 find_package(X11 REQUIRED COMPONENTS Xft)
 find_package(Freetype REQUIRED)
 find_package(xiaocai_msgs REQUIRED)
+find_path(WEBP_INCLUDE_DIR webp/demux.h REQUIRED)
+find_library(WEBP_DEMUX_LIBRARY NAMES webpdemux libwebpdemux.so.2 REQUIRED)
 
 set(VENDOR_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../thirdparty")
 include_directories(
@@ -33,8 +35,8 @@ add_executable(display_node
   "${CMAKE_CURRENT_SOURCE_DIR}/../common/src/log_manager.cpp"
 )
 ament_target_dependencies(display_node ament_index_cpp rclcpp std_msgs xiaocai_msgs)
-target_include_directories(display_node PRIVATE ${X11_INCLUDE_DIR} ${FREETYPE_INCLUDE_DIRS})
-target_link_libraries(display_node ${X11_LIBRARIES} ${X11_Xft_LIB})
+target_include_directories(display_node PRIVATE ${X11_INCLUDE_DIR} ${FREETYPE_INCLUDE_DIRS} ${WEBP_INCLUDE_DIR})
+target_link_libraries(display_node ${X11_LIBRARIES} ${X11_Xft_LIB} ${WEBP_DEMUX_LIBRARY})
 
 install(TARGETS display_node DESTINATION lib/${PROJECT_NAME})
 install(DIRECTORY config DESTINATION share/${PROJECT_NAME})

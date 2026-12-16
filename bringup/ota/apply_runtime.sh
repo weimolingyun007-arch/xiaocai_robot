@@ -131,12 +131,12 @@ for required in \
   plugins/mcp_server_node/libxiaocai_mcp_music_control.so \
   plugins/mcp_server_node/libxiaocai_mcp_memory.so \
   resource/intent/intent_model.json \
-  resource/display/idle.ppm \
-  resource/display/listening.ppm \
-  resource/display/thinking.ppm \
-  resource/display/speaking.ppm \
-  resource/display/quiet.ppm \
-  resource/display/muted.ppm \
+  resource/display/idle.webp \
+  resource/display/listening.webp \
+  resource/display/thinking.webp \
+  resource/display/speaking.webp \
+  resource/display/quiet.webp \
+  resource/display/muted.webp \
   resource/speech/silero_vad.onnx \
   resource/speech/vosk-model-small-cn-0.22/am/final.mdl \
   resource/speech/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/model.int8.onnx \
