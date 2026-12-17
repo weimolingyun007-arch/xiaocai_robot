@@ -16,6 +16,7 @@ struct SpeechInputSettings {
   std::string sense_tokens_path{
       "/home/lckfb/xiaocai_robot/resource/speech/"
       "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/tokens.txt"};
+  std::string sense_provider{"cpu"};
   std::string vad_model_path{
       "/home/lckfb/xiaocai_robot/resource/speech/silero_vad.onnx"};
   std::string wake_ack_path{

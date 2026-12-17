@@ -12,17 +12,20 @@ IntentConfig::IntentConfig(std::filesystem::path config_path)
 }
 
 void IntentConfig::LoadSettings() {
-  const auto *classifier = Document()["classifier"].as_table();
-  if (classifier) {
-    if (auto value = (*classifier)["model_path"].value<std::string>();
+  const auto *model = Document()["local_model"].as_table();
+  if (model) {
+    if (auto value = (*model)["api_url"].value<std::string>();
         value && !value->empty())
-      settings_.model_path = *value;
-    if (auto value = (*classifier)["confidence_threshold"].value<double>();
-        value && *value >= 0.0 && *value <= 1.0)
-      settings_.confidence_threshold = *value;
-    if (auto value = (*classifier)["correction_threshold"].value<double>();
-        value && *value >= 0.0 && *value <= 1.0)
-      settings_.correction_threshold = *value;
+      settings_.api_url = *value;
+    if (auto value = (*model)["model"].value<std::string>();
+        value && !value->empty())
+      settings_.model = *value;
+    if (auto value = (*model)["timeout_seconds"].value<int>();
+        value && *value >= 1 && *value <= 60)
+      settings_.timeout_seconds = *value;
+    if (auto value = (*model)["mcp_url"].value<std::string>();
+        value && !value->empty())
+      settings_.mcp_url = *value;
   }
 
   const auto *section = Document()["intent_feedback"].as_table();

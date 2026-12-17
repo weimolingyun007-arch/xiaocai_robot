@@ -10,6 +10,8 @@ enum class IntentType : std::uint8_t {
   QuietOff = 11,
   QuietOn = 12,
   ReminderClarify = 17,
+  LocalReply = 18,
+  LocalQuestion = 19,
 };
 
 constexpr bool IsKnownIntent(IntentType intent) {
@@ -19,6 +21,8 @@ constexpr bool IsKnownIntent(IntentType intent) {
   case IntentType::QuietOff:
   case IntentType::QuietOn:
   case IntentType::ReminderClarify:
+  case IntentType::LocalReply:
+  case IntentType::LocalQuestion:
     return true;
   }
   return false;
@@ -36,6 +40,10 @@ constexpr const char *IntentName(IntentType intent) {
     return "quiet_on";
   case IntentType::ReminderClarify:
     return "reminder_clarify";
+  case IntentType::LocalReply:
+    return "local_reply";
+  case IntentType::LocalQuestion:
+    return "local_question";
   }
   return "unknown";
 }

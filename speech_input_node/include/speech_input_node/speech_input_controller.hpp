@@ -57,7 +57,7 @@ private:
 
   void CollectSegments();
   void DecodeLoop();
-  void LoadAsrModel();
+  void LoadAsrModel(bool preload);
   void ReleaseAsrModel();
   void RequestAsrModel(bool should_load);
   void HandleText(const std::string &heard, bool was_armed);

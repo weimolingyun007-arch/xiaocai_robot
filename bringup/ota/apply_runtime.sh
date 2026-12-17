@@ -130,7 +130,10 @@ for required in \
   plugins/mcp_server_node/libxiaocai_mcp_command_query.so \
   plugins/mcp_server_node/libxiaocai_mcp_music_control.so \
   plugins/mcp_server_node/libxiaocai_mcp_memory.so \
-  resource/intent/intent_model.json \
+  resource/intent/LFM2.5-350M-QAD-Q4_0.gguf \
+  resource/intent/xiaocai-intent-lora.gguf \
+  config/intent_node/route_prompt.txt \
+  bringup/scripts/start_intent_model.sh \
   resource/display/idle.webp \
   resource/display/listening.webp \
   resource/display/thinking.webp \
@@ -160,6 +163,13 @@ done
   echo 'Package has no generated xiaocai_msgs shared libraries.' >&2
   exit 1
 }
+
+intent_runtime="$payload/thirdparty/llama"
+intent_launcher="$intent_runtime/llama-server"
+[[ -x "$intent_launcher" ]] || intent_launcher="$intent_runtime/llama"
+[[ -x "$intent_launcher" ]] || { echo 'Package has no executable intent model runtime.' >&2; exit 1; }
+missing="$(LD_LIBRARY_PATH="$intent_runtime" ldd "$intent_launcher" 2>&1 | grep 'not found' || true)"
+[[ -z "$missing" ]] || { printf 'Unresolved intent runtime libraries:\n%s\n' "$missing" >&2; exit 1; }
 
 systemctl stop "$service"
 stopped=1

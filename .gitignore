@@ -12,3 +12,7 @@
 
 # Local API credentials
 /dialogue_node/.secrets/
+
+# Local board intent model weights and generated LoRA adapter
+/intent_node/assets/*.gguf
+/intent_node/training/__pycache__/

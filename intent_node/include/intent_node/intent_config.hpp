@@ -11,9 +11,10 @@ struct IntentSettings {
   bool feedback_collection_enabled{true};
   std::string feedback_database_path{
       "/userdata/config/intent_node/intent_feedback.sqlite3"};
-  std::string model_path{"intent/intent_model.json"};
-  double confidence_threshold{0.25};
-  double correction_threshold{0.65};
+  std::string api_url{"http://127.0.0.1:8083/v1/chat/completions"};
+  std::string model{"xiaocai-intent"};
+  int timeout_seconds{12};
+  std::string mcp_url{"http://127.0.0.1:8091/mcp"};
 };
 
 class IntentConfig : public NodeConfigBase {

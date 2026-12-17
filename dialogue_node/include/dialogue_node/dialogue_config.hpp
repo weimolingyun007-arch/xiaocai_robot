@@ -15,7 +15,7 @@ struct McpServerSettings {
 };
 
 struct DialogueSettings {
-  std::string local_api_url{"http://10.70.51.222:8081/v1/chat/completions"};
+  std::string local_api_url;
   std::string local_model{"gemma4-e4b"};
   std::int32_t local_connect_timeout_seconds{2};
   std::int32_t local_timeout_seconds{45};

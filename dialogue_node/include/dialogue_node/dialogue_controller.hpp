@@ -1,6 +1,7 @@
 #pragma once
 
 #include "common/logger.hpp"
+#include "common/mcp_client_manager.hpp"
 #include "defination/conversation_phase.hpp"
 #include "defination/intent_type.hpp"
 #include "defination/memory_operation.hpp"
@@ -9,7 +10,6 @@
 #include "defination/robot_state.hpp"
 #include "defination/volume_action.hpp"
 #include "dialogue_node/dialogue_config.hpp"
-#include "dialogue_node/mcp_client_manager.hpp"
 
 #include <nlohmann/json.hpp>
 

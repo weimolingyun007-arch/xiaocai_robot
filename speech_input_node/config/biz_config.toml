@@ -11,6 +11,7 @@ retention_days = 7
 wake_model_path = "/home/lckfb/xiaocai_robot/resource/speech/vosk-model-small-cn-0.22"
 sense_model_path = "/home/lckfb/xiaocai_robot/resource/speech/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/model.int8.onnx"
 sense_tokens_path = "/home/lckfb/xiaocai_robot/resource/speech/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17/tokens.txt"
+sense_cpu_options = "sense_voice_cpu.conf"
 vad_model_path = "/home/lckfb/xiaocai_robot/resource/speech/silero_vad.onnx"
 wake_ack_path = "/home/lckfb/xiaocai_robot/resource/speech/wake_ack.wav"
 input_gain = 6.0

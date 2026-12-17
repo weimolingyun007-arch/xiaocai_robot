@@ -139,7 +139,8 @@ void McpServerNode::ScanPlugins() {
           }
           registered = true;
           (void)peer.notify_tool_list_changed();
-          LOG_INFO("Registered MCP plugin {} from {}", name, path);
+          LOG_INFO("Registered MCP plugin {} from {} ({} tools)", name, path,
+                   peer.list_tools().size());
         } catch (const std::exception &error) {
           LOG_WARN("MCP plugin class {} from {} failed: {}", class_name, path,
                    error.what());

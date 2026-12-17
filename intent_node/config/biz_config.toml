@@ -11,10 +11,11 @@ max_file_size_mb = 20
 max_files_per_day = 3
 retention_days = 7
 
-[classifier]
-model_path = "intent/intent_model.json"
-confidence_threshold = 0.25
-correction_threshold = 0.65
+[local_model]
+api_url = "http://127.0.0.1:8083/v1/chat/completions"
+model = "xiaocai-intent"
+timeout_seconds = 12
+mcp_url = "http://127.0.0.1:8091/mcp"
 
 [intent_feedback]
 enabled = true

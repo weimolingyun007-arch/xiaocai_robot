@@ -5,12 +5,36 @@
 #include <array>
 #include <chrono>
 #include <cmath>
+#include <fstream>
+#include <malloc.h>
 #include <stdexcept>
 #include <utility>
 
 namespace xiaocai_robot {
 
 namespace {
+// SenseVoice retains about 300 MiB on the Taishan board. Leave extra room
+// when preloading it and use a lower threshold to avoid repeated reloads.
+constexpr long kAsrPreloadAvailableKb = 450 * 1024;
+constexpr long kAsrReleaseAvailableKb = 128 * 1024;
+constexpr long kAsrCriticalAvailableKb = 96 * 1024;
+constexpr double kAsrLowMemoryGraceSec = 5.0;
+constexpr double kAsrStartupPreloadDelaySec = 8.0;
+constexpr double kAsrPreloadRetryDelaySec = 60.0;
+
+long ReadAvailableMemoryKb() {
+  std::ifstream meminfo("/proc/meminfo");
+  std::string field;
+  while (meminfo >> field) {
+    if (field == "MemAvailable:") {
+      long available_kb = 0;
+      return meminfo >> available_kb ? available_kb : 0;
+    }
+    meminfo.ignore(256, '\n');
+  }
+  return 0;
+}
+
 size_t FindWakeword(const std::string &text) {
   static const std::array<std::string, 7> names = {
       "小蔡", "小菜", "小才", "小猜", "小采", "小彩", "小财"};
@@ -138,7 +162,7 @@ SpeechInputController::SpeechInputController(SpeechInputSettings settings,
                              settings_.vad_model_path);
 
   decoder_ = std::thread([this] { DecodeLoop(); });
-  LOG_INFO("Wake-only standby ready; SenseVoice loads after wake detection");
+  LOG_INFO("Wake recognition ready; SenseVoice preloads when memory permits");
 }
 
 SpeechInputController::~SpeechInputController() {
@@ -423,37 +447,60 @@ void SpeechInputController::CollectSegments() {
 }
 
 void SpeechInputController::DecodeLoop() {
+  double next_preload = Monotonic() + kAsrStartupPreloadDelaySec;
+  double low_memory_since = 0.0;
   while (true) {
     Segment segment;
     bool load_asr = false;
-    bool release_asr = false;
+    bool preload_asr = false;
     bool has_segment = false;
+    long release_available_kb = 0;
     {
       std::unique_lock<std::mutex> lock(queue_mutex_);
-      queue_ready_.wait(lock, [this] {
+      queue_ready_.wait_for(lock, std::chrono::seconds(1), [this] {
         return stop_ || !segments_.empty() ||
-               (asr_should_be_loaded_ && !asr_ && !asr_load_attempted_) ||
-               (!asr_should_be_loaded_ && asr_);
+               (asr_should_be_loaded_ && !asr_ && !asr_load_attempted_);
       });
       if (stop_)
         return;
       if (asr_should_be_loaded_ && !asr_ && !asr_load_attempted_) {
         asr_load_attempted_ = true;
         load_asr = true;
-      } else if (!asr_should_be_loaded_ && asr_) {
-        release_asr = true;
       } else if (!segments_.empty()) {
         segment = std::move(segments_.front());
         segments_.pop_front();
         has_segment = true;
+      } else if (!asr_should_be_loaded_ &&
+                 (asr_ || Monotonic() >= next_preload)) {
+        const long available_kb = ReadAvailableMemoryKb();
+        if (asr_ && available_kb > 0 && available_kb < kAsrReleaseAvailableKb) {
+          const double now = Monotonic();
+          if (low_memory_since == 0.0)
+            low_memory_since = now;
+          if (available_kb < kAsrCriticalAvailableKb ||
+              now - low_memory_since >= kAsrLowMemoryGraceSec)
+            release_available_kb = available_kb;
+        } else {
+          low_memory_since = 0.0;
+          if (!asr_ && available_kb >= kAsrPreloadAvailableKb)
+            load_asr = preload_asr = true;
+        }
       }
+      if (asr_should_be_loaded_)
+        low_memory_since = 0.0;
     }
     if (load_asr) {
-      LoadAsrModel();
+      LoadAsrModel(preload_asr);
+      if (!asr_)
+        next_preload = Monotonic() + kAsrPreloadRetryDelaySec;
       continue;
     }
-    if (release_asr) {
+    if (release_available_kb > 0) {
+      LOG_INFO("Releasing idle SenseVoice with {} MiB available",
+               release_available_kb / 1024);
       ReleaseAsrModel();
+      low_memory_since = 0.0;
+      next_preload = Monotonic() + kAsrPreloadRetryDelaySec;
       continue;
     }
     if (!has_segment)
@@ -487,10 +534,12 @@ void SpeechInputController::DecodeLoop() {
     if (result)
       SherpaOnnxDestroyOfflineRecognizerResult(result);
     SherpaOnnxDestroyOfflineStream(stream);
+    malloc_trim(0);
   }
 }
 
-void SpeechInputController::LoadAsrModel() {
+void SpeechInputController::LoadAsrModel(bool preload) {
+  const double began = Monotonic();
   SherpaOnnxOfflineRecognizerConfig asr_config{};
   asr_config.feat_config.sample_rate = 16000;
   asr_config.feat_config.feature_dim = 80;
@@ -500,14 +549,19 @@ void SpeechInputController::LoadAsrModel() {
   asr_config.model_config.sense_voice.use_itn = 1;
   asr_config.model_config.tokens = settings_.sense_tokens_path.c_str();
   asr_config.model_config.num_threads = 2;
-  asr_config.model_config.provider = "cpu";
+  asr_config.model_config.provider = settings_.sense_provider.c_str();
   asr_config.decoding_method = "greedy_search";
   asr_ = SherpaOnnxCreateOfflineRecognizer(&asr_config);
   if (!asr_) {
     LOG_ERROR("Cannot load SenseVoice model: {}", settings_.sense_model_path);
     return;
   }
-  LOG_INFO("SenseVoice loaded for active listening");
+  // Session creation temporarily allocates memory that the model no longer
+  // needs.
+  malloc_trim(0);
+  LOG_INFO("SenseVoice {} in {:.2f} s",
+           preload ? "preloaded for standby" : "loaded for active listening",
+           Monotonic() - began);
 }
 
 void SpeechInputController::RequestAsrModel(bool should_load) {
@@ -526,6 +580,9 @@ void SpeechInputController::ReleaseAsrModel() {
     return;
   SherpaOnnxDestroyOfflineRecognizer(asr_);
   asr_ = nullptr;
+  // Return the large transient ONNX allocations to the operating system so
+  // the dialogue model and the next recognition load have memory available.
+  malloc_trim(0);
   LOG_INFO("SenseVoice unloaded; wake-only standby ready");
 }
 

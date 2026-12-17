@@ -26,12 +26,39 @@ mkdir -p "$payload/bin" "$payload/config" "$payload/resource" "$payload/thirdpar
 install -D -m 0644 "$workspace/audio_io_node/assets/boot_music.wav" "$payload/resource/audio/boot_music.wav"
 install -D -m 0644 "$workspace/music_node/config/ncm_player_compat.cjs" "$payload/config/music_node/ncm_player_compat.cjs"
 install -D -m 0644 "$workspace/music_node/config/ncm_prefetch.lua" "$payload/config/music_node/ncm_prefetch.lua"
+install -D -m 0644 "$workspace/speech_input_node/config/sense_voice_cpu.conf" "$payload/config/speech_input_node/sense_voice_cpu.conf"
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_audio_control.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_audio_control.so"
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_get_weather.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_get_weather.so"
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_command_query.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_command_query.so"
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_music_control.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_music_control.so"
 install -D -m 0755 "$binary_root/mcp_server_node/libxiaocai_mcp_memory.so" "$payload/plugins/mcp_server_node/libxiaocai_mcp_memory.so"
-install -D -m 0644 "$workspace/intent_node/assets/intent_model.json" "$payload/resource/intent/intent_model.json"
+intent_runtime="${XIAOCAI_INTENT_RUNTIME_DIR:-$binary_root/intent_runtime/bin}"
+intent_assets="$workspace/intent_node/assets"
+install -D -m 0644 "$workspace/intent_node/config/route_prompt.txt" "$payload/config/intent_node/route_prompt.txt"
+for artifact in LFM2.5-350M-QAD-Q4_0.gguf xiaocai-intent-lora.gguf; do
+  if [[ ! -s "$intent_assets/$artifact" ]]; then
+    echo "Missing local intent model asset: $intent_assets/$artifact. See intent_node/training/README.md." >&2
+    exit 1
+  fi
+  install -D -m 0644 "$intent_assets/$artifact" "$payload/resource/intent/$artifact"
+done
+intent_launcher="$intent_runtime/llama-server"
+[[ -f "$intent_launcher" ]] || intent_launcher="$intent_runtime/llama"
+intent_runtime_files=("$intent_launcher")
+for library in "$intent_runtime"/lib*.so "$intent_runtime"/lib*.so.[0-9]*; do
+  [[ -f "$library" ]] || continue
+  name="$(basename "$library")"
+  if [[ "$name" =~ \.so(\.[0-9]+)?$ ]]; then
+    intent_runtime_files+=("$library")
+  fi
+done
+for source in "${intent_runtime_files[@]}"; do
+  if [[ ! -f "$source" || "$(readelf -h "$source" | awk '/Machine:/{print $2}')" != AArch64 ]]; then
+    echo "Expected an AArch64 intent runtime file: $source" >&2
+    exit 1
+  fi
+  install -D -m 0755 "$source" "$payload/thirdparty/llama/$(basename "$source")"
+done
 for expression in idle listening thinking speaking quiet muted; do
   install -D -m 0644 "$workspace/display_node/assets/$expression.webp" \
     "$payload/resource/display/$expression.webp"
@@ -142,7 +169,7 @@ for asset in model.onnx lexicon.txt tokens.txt phone.fst date.fst number.fst; do
   install -D -m 0644 "$tts_assets/$asset" "$tts_payload/$asset"
 done
 
-for script in start_all_node.sh stop_all_node.sh; do
+for script in start_all_node.sh stop_all_node.sh start_intent_model.sh; do
   install -D -m 0755 "$workspace/bringup/scripts/$script" "$payload/bringup/scripts/$script"
 done
 install -D -m 0644 "$workspace/bringup/ota/xiaocai.service" "$payload/bringup/systemd/xiaocai.service"
@@ -161,10 +188,11 @@ BEGIN {
 {
   path=$0
   sub(/\/$/, "", path)
-  if (path == "xiaocai_robot" || path == "xiaocai_robot/bin" || path == "xiaocai_robot/config" || path == "xiaocai_robot/plugins" || path == "xiaocai_robot/plugins/mcp_server_node" || path == "xiaocai_robot/resource" || path == "xiaocai_robot/resource/speech" || path == "xiaocai_robot/resource/tts" || path == "xiaocai_robot/resource/audio" || path == "xiaocai_robot/resource/intent" || path == "xiaocai_robot/resource/display" || path == "xiaocai_robot/thirdparty" || path == "xiaocai_robot/msgs" || path == "xiaocai_robot/bringup" || path == "xiaocai_robot/bringup/scripts" || path == "xiaocai_robot/bringup/systemd") next
+  if (path == "xiaocai_robot" || path == "xiaocai_robot/bin" || path == "xiaocai_robot/config" || path == "xiaocai_robot/plugins" || path == "xiaocai_robot/plugins/mcp_server_node" || path == "xiaocai_robot/resource" || path == "xiaocai_robot/resource/speech" || path == "xiaocai_robot/resource/tts" || path == "xiaocai_robot/resource/audio" || path == "xiaocai_robot/resource/intent" || path == "xiaocai_robot/resource/display" || path == "xiaocai_robot/thirdparty" || path == "xiaocai_robot/thirdparty/llama" || path == "xiaocai_robot/msgs" || path == "xiaocai_robot/bringup" || path == "xiaocai_robot/bringup/scripts" || path == "xiaocai_robot/bringup/systemd") next
   count=split(path, part, "/")
   if (path == "xiaocai_robot/config/music_node/ncm_player_compat.cjs") { music_compat++; next }
   if (path == "xiaocai_robot/config/music_node/ncm_prefetch.lua") { music_prefetch++; next }
+  if (path == "xiaocai_robot/config/speech_input_node/sense_voice_cpu.conf") { sense_voice_cpu++; next }
   if (path == "xiaocai_robot/plugins/mcp_server_node/libxiaocai_mcp_audio_control.so") { mcp_plugin++; next }
   if (path == "xiaocai_robot/plugins/mcp_server_node/libxiaocai_mcp_get_weather.so") { mcp_weather_plugin++; next }
   if (path == "xiaocai_robot/plugins/mcp_server_node/libxiaocai_mcp_command_query.so") { mcp_command_plugin++; next }
@@ -179,19 +207,25 @@ BEGIN {
   if (count == 3 && part[1] == "xiaocai_robot" && part[2] == "thirdparty" && part[3] ~ /\.so$/) { libraries++; next }
   if (count == 3 && part[1] == "xiaocai_robot" && part[2] == "msgs" && part[3] ~ /^libxiaocai_msgs.*\.so$/) { interface_libraries++; next }
   if (path == "xiaocai_robot/bringup/scripts/start_all_node.sh") { start_script++; next }
+  if (path == "xiaocai_robot/bringup/scripts/start_intent_model.sh") { start_intent_model++; next }
   if (path == "xiaocai_robot/bringup/scripts/stop_all_node.sh") { stop_script++; next }
   if (path == "xiaocai_robot/bringup/systemd/xiaocai.service") { service_unit++; next }
   if (count >= 4 && part[1] == "xiaocai_robot" && part[2] == "resource" && (part[3] == "speech" || part[3] == "tts")) { assets++; next }
   if (count == 4 && part[1] == "xiaocai_robot" && part[2] == "resource" && part[3] == "display" && part[4] ~ /^(idle|listening|thinking|speaking|quiet|muted)\.webp$/) { display_assets++; next }
   if (path == "xiaocai_robot/resource/audio/boot_music.wav") { boot_music++; next }
-  if (path == "xiaocai_robot/resource/intent/intent_model.json") { intent_model++; next }
+  if (path == "xiaocai_robot/config/intent_node/route_prompt.txt") { intent_prompt++; next }
+  if (path == "xiaocai_robot/resource/intent/LFM2.5-350M-QAD-Q4_0.gguf") { intent_model++; next }
+  if (path == "xiaocai_robot/resource/intent/xiaocai-intent-lora.gguf") { intent_adapter++; next }
+  if (path ~ /^xiaocai_robot\/thirdparty\/llama\/(llama|llama-server)$/) { intent_runtime++; next }
+  if (path ~ /^xiaocai_robot\/thirdparty\/llama\/lib[^/]+\.so(\.[0-9]+)?$/) next
   print "Unexpected package entry: " path > "/dev/stderr"
   invalid=1
 }
 END {
   for (name in node) if (executable[name] != 1) { print "Missing executable: " name > "/dev/stderr"; invalid=1 }
   for (name in node) if (configs[name] != 1) { print "Missing node config: " name > "/dev/stderr"; invalid=1 }
-  if (libraries == 0 || interface_libraries == 0 || assets == 0 || display_assets != 6 || boot_music != 1 || intent_model != 1 || music_compat != 1 || music_prefetch != 1 || mcp_plugin != 1 || mcp_weather_plugin != 1 || mcp_command_plugin != 1 || mcp_control_music_plugin != 1 || mcp_memory_plugin != 1 || start_script != 1 || stop_script != 1 || service_unit != 1) { print "Missing runtime dependency, custom message library, asset, MCP plugin, startup music, intent model, music compatibility adapter, bringup script, or systemd unit" > "/dev/stderr"; invalid=1 }
+  if (sense_voice_cpu != 1) { print "Missing SenseVoice CPU config" > "/dev/stderr"; invalid=1 }
+  if (libraries == 0 || interface_libraries == 0 || assets == 0 || display_assets != 6 || boot_music != 1 || intent_model != 1 || intent_adapter != 1 || intent_prompt != 1 || intent_runtime != 1 || music_compat != 1 || music_prefetch != 1 || mcp_plugin != 1 || mcp_weather_plugin != 1 || mcp_command_plugin != 1 || mcp_control_music_plugin != 1 || mcp_memory_plugin != 1 || start_script != 1 || start_intent_model != 1 || stop_script != 1 || service_unit != 1) { print "Missing runtime dependency, custom message library, asset, MCP plugin, startup music, intent model, music compatibility adapter, bringup script, or systemd unit" > "/dev/stderr"; invalid=1 }
   if (invalid) exit 1
 }'; then
   echo "Package must contain only node executables, runtime libraries, model assets, bringup scripts, and the systemd unit." >&2

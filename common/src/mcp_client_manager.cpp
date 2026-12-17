@@ -1,4 +1,4 @@
-#include "dialogue_node/mcp_client_manager.hpp"
+#include "common/mcp_client_manager.hpp"
 #include "cxxmcp/peer.hpp"
 #include "cxxmcp/service.hpp"
 #include <chrono>
@@ -8,15 +8,17 @@
 
 namespace xiaocai_robot {
 struct McpClientManager::Impl {
-  explicit Impl(std::string url) : endpoint(std::move(url)) {}
+  Impl(std::string url, int timeout)
+      : endpoint(std::move(url)), timeout_seconds(timeout) {}
   std::string endpoint;
+  int timeout_seconds;
   std::optional<mcp::RunningService<mcp::RoleClient>> connection;
   void Connect() {
     if (connection)
       return;
     mcp::client::Client::StreamableHttpEndpoint options;
     options.uri = endpoint;
-    options.timeout = std::chrono::seconds(50);
+    options.timeout = std::chrono::seconds(timeout_seconds);
     auto peer =
         mcp::ClientPeer::builder().streamable_http(std::move(options)).build();
     if (!peer)
@@ -33,8 +35,8 @@ struct McpClientManager::Impl {
     connection.emplace(std::move(*service));
   }
 };
-McpClientManager::McpClientManager(std::string endpoint)
-    : impl_(std::make_unique<Impl>(std::move(endpoint))) {}
+McpClientManager::McpClientManager(std::string endpoint, int timeout_seconds)
+    : impl_(std::make_unique<Impl>(std::move(endpoint), timeout_seconds)) {}
 McpClientManager::~McpClientManager() = default;
 std::vector<McpToolDescription> McpClientManager::Tools() {
   impl_->Connect();

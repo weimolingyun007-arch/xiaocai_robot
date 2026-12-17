@@ -12,8 +12,8 @@ retention_days = 7
 # it has not started yet.
 mcp_enabled = true
 mcp_url = "http://127.0.0.1:8091/mcp"
-# Set this to the development computer's current LAN address.
-local_api_url = "http://10.70.51.222:8081/v1/chat/completions"
+# The board model is called by intent_node. Chat commands go to DeepSeek.
+local_api_url = ""
 local_model = "gemma4-e4b"
 local_connect_timeout_seconds = 2
 local_timeout_seconds = 45

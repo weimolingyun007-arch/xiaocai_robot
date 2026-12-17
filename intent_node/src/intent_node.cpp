@@ -6,9 +6,7 @@
 
 #include <chrono>
 #include <cstdint>
-#include <cstdlib>
 #include <exception>
-#include <filesystem>
 #include <string>
 #include <type_traits>
 #include <utility>
@@ -20,22 +18,14 @@ namespace {
 
 constexpr auto kCorrectionContextTimeout = std::chrono::seconds(60);
 
-std::string ResolveModelPath(const std::string &configured_path) {
-  const std::filesystem::path model_path(configured_path);
-  if (model_path.is_absolute())
-    return model_path.string();
-  const char *resource_root = std::getenv("XIAOCAI_RESOURCE_ROOT");
-  if (resource_root != nullptr && resource_root[0] != '\0')
-    return (std::filesystem::path(resource_root) / model_path).string();
-  return model_path.string();
-}
-
 const char *IntentResultName(const IntentResult &result) {
   return std::visit(
       [](const auto &intent) -> const char * {
         using T = std::decay_t<decltype(intent)>;
         if constexpr (std::is_same_v<T, ChatIntent>) {
           return common::IntentName(common::IntentType::Chat);
+        } else if constexpr (std::is_same_v<T, LocalReply>) {
+          return "local_reply";
         } else if constexpr (std::is_same_v<T, DialogueIntent>) {
           return common::IntentName(intent.type);
         } else if constexpr (std::is_same_v<T, MusicIntent>) {
@@ -75,13 +65,11 @@ const char *IntentResultName(const IntentResult &result) {
 IntentNode::IntentNode()
     : Node("intent_node"), intent_config_(),
       readiness_publisher_(*this, "intent_node"),
-      intent_classifier_(ResolveModelPath(intent_config_.Settings().model_path),
-                         intent_config_.Settings().confidence_threshold,
-                         intent_config_.Settings().correction_threshold),
+      intent_model_(intent_config_.Settings(), intent_config_.ConfigPath()),
       intent_feedback_store_(intent_config_.Settings().feedback_database_path),
       next_memory_request_id_(0), feedback_store_ready_(false),
       last_intent_text_(), last_predicted_label_(), last_predicted_score_(0.0),
-      last_intent_at_() {
+      last_intent_at_(), stopping_(false), generation_(0) {
   LogManager::GetInstance().Initialize("intent_node", intent_config_.Logging());
   if (intent_config_.Settings().feedback_collection_enabled) {
     std::string error;
@@ -97,7 +85,19 @@ IntentNode::IntentNode()
   InitSubscribers();
   InitClients();
   InitServers();
+  InitTimers();
+  inference_worker_ = std::thread([this] { InferenceLoop(); });
   readiness_publisher_.MarkReady();
+}
+
+IntentNode::~IntentNode() {
+  {
+    std::lock_guard<std::mutex> lock(inference_mutex_);
+    stopping_.store(true);
+  }
+  inference_cv_.notify_all();
+  if (inference_worker_.joinable())
+    inference_worker_.join();
 }
 
 void IntentNode::InitPublishers() {
@@ -131,6 +131,20 @@ void IntentNode::InitSubscribers() {
         OnTextCallback(message);
       });
   ++initialized_count;
+  speech_awake_subscriber_ = create_subscription<std_msgs::msg::Bool>(
+      "/xiaocai_robot/speech/awake", 10,
+      [this](std_msgs::msg::Bool::SharedPtr message) {
+        if (message->data)
+          CancelInference();
+      });
+  ++initialized_count;
+  audio_play_subscriber_ = create_subscription<xiaocai_msgs::msg::AudioPlay>(
+      "/xiaocai_robot/audio/play", 10,
+      [this](xiaocai_msgs::msg::AudioPlay::SharedPtr message) {
+        if (message->path.empty())
+          CancelInference();
+      });
+  ++initialized_count;
   LOG_INFO("Initialized {} subscribers", initialized_count);
 }
 
@@ -152,7 +166,21 @@ void IntentNode::InitServers() {
       });
 }
 
-void IntentNode::RequestVolumeQuery() {
+void IntentNode::InitTimers() {
+  inference_timer_ = create_wall_timer(std::chrono::milliseconds(20),
+                                       [this] { DrainInference(); });
+}
+
+void IntentNode::PublishDialogueCommand(common::IntentType type,
+                                        const std::string &text) {
+  xiaocai_msgs::msg::DialogueCommand message;
+  message.timestamp = now();
+  message.type = static_cast<std::uint8_t>(type);
+  message.text = text;
+  dialogue_command_publisher_->publish(message);
+}
+
+void IntentNode::ClientVolume() {
   if (!volume_get_client_->service_is_ready()) {
     std_msgs::msg::String response;
     response.data = "音量查询暂时不可用。";
@@ -203,7 +231,66 @@ void IntentNode::RequestVolumeQuery() {
 }
 
 void IntentNode::OnTextCallback(std_msgs::msg::String::SharedPtr message) {
-  IntentPrediction prediction = intent_classifier_.Classify(message->data);
+  if (message->data.find_first_not_of(" \t\r\n") == std::string::npos)
+    return;
+  CancelInference();
+  const bool has_recent_intent =
+      std::chrono::steady_clock::now() - last_intent_at_ <=
+      kCorrectionContextTimeout;
+  {
+    std::lock_guard<std::mutex> lock(inference_mutex_);
+    pending_job_ = InferenceJob{std::move(message->data),
+                                has_recent_intent ? last_predicted_label_ : "",
+                                generation_.load()};
+  }
+  inference_cv_.notify_one();
+}
+
+void IntentNode::InferenceLoop() {
+  while (!stopping_.load()) {
+    InferenceJob job;
+    {
+      std::unique_lock<std::mutex> lock(inference_mutex_);
+      inference_cv_.wait(lock,
+                         [this] { return stopping_.load() || pending_job_; });
+      if (stopping_.load())
+        return;
+      job = std::move(*pending_job_);
+      pending_job_.reset();
+    }
+    auto prediction =
+        intent_model_.Infer(job.text, job.previous_label, [this, &job] {
+          return stopping_.load() || generation_.load() != job.generation;
+        });
+    std::lock_guard<std::mutex> lock(inference_mutex_);
+    if (generation_.load() == job.generation)
+      completed_prediction_ = std::move(prediction);
+  }
+}
+
+void IntentNode::DrainInference() {
+  std::optional<IntentPrediction> prediction;
+  {
+    std::lock_guard<std::mutex> lock(inference_mutex_);
+    prediction.swap(completed_prediction_);
+  }
+  if (prediction)
+    DispatchPrediction(std::move(*prediction));
+}
+
+void IntentNode::CancelInference() {
+  std::lock_guard<std::mutex> lock(inference_mutex_);
+  ++generation_;
+  pending_job_.reset();
+  completed_prediction_.reset();
+  if (volume_query_pending_) {
+    volume_query_pending_ = false;
+    volume_query_timeout_timer_->cancel();
+    volume_get_client_->prune_pending_requests();
+  }
+}
+
+void IntentNode::DispatchPrediction(IntentPrediction prediction) {
   IntentResult result = std::move(prediction.result);
   if (result.normalized_text.empty())
     return;
@@ -229,9 +316,8 @@ void IntentNode::OnTextCallback(std_msgs::msg::String::SharedPtr message) {
       }
     }
 
-    LOG_INFO("Model identified a user intent correction: {} -> {} ({:.3f})",
-             last_predicted_label_, corrected_label,
-             prediction.correction_confidence);
+    LOG_INFO("Model identified a user intent correction: {} -> {}",
+             last_predicted_label_, corrected_label);
   }
 
   last_intent_text_ = result.normalized_text;
@@ -243,21 +329,19 @@ void IntentNode::OnTextCallback(std_msgs::msg::String::SharedPtr message) {
       [this, &result](const auto &intent) {
         using T = std::decay_t<decltype(intent)>;
         if constexpr (std::is_same_v<T, ChatIntent>) {
-          xiaocai_msgs::msg::DialogueCommand message;
-          message.timestamp = now();
-          message.type = static_cast<std::uint8_t>(common::IntentType::Chat);
-          message.text = result.normalized_text;
-          dialogue_command_publisher_->publish(message);
+          PublishDialogueCommand(common::IntentType::Chat,
+                                 result.normalized_text);
+        } else if constexpr (std::is_same_v<T, LocalReply>) {
+          PublishDialogueCommand(intent.expect_reply
+                                     ? common::IntentType::LocalQuestion
+                                     : common::IntentType::LocalReply,
+                                 intent.text);
         } else if constexpr (std::is_same_v<T, DialogueIntent>) {
           if (intent.type == common::IntentType::VolumeGet) {
-            RequestVolumeQuery();
+            ClientVolume();
             return;
           }
-          xiaocai_msgs::msg::DialogueCommand message;
-          message.timestamp = now();
-          message.type = static_cast<std::uint8_t>(intent.type);
-          message.text = result.normalized_text;
-          dialogue_command_publisher_->publish(message);
+          PublishDialogueCommand(intent.type, result.normalized_text);
         } else if constexpr (std::is_same_v<T, MusicIntent>) {
           xiaocai_msgs::msg::MusicCommand message;
           message.timestamp = now();

@@ -190,6 +190,10 @@ void DialogueController::HandleIntent(common::IntentType type,
     Speak("请说清楚多久后提醒你，以及要提醒什么。比如十分钟后提醒我喝水。",
           true);
     return;
+  case common::IntentType::LocalReply:
+  case common::IntentType::LocalQuestion:
+    Speak(text, type == common::IntentType::LocalQuestion);
+    return;
   case common::IntentType::Chat:
     EnqueueChat(text);
     return;

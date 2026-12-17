@@ -11,7 +11,7 @@ struct McpToolDescription {
 };
 class McpClientManager {
 public:
-  explicit McpClientManager(std::string endpoint);
+  explicit McpClientManager(std::string endpoint, int timeout_seconds = 50);
   ~McpClientManager();
   std::vector<McpToolDescription> Tools();
   std::string Call(const std::string &name, const std::string &arguments_json);

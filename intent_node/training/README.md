@@ -1,45 +1,41 @@
-# IntentNode 意图模型
+# 小蔡板端意图模型训练
 
-`IntentNode` 使用本地训练的字符 n-gram softmax 模型决定意图类别。另一个模型头判断当前表达是否在纠正刚才的意图。运行时不使用正则表达式或关键词规则判定音乐、音量、记忆、提醒和闲聊类别。
+板端使用 LFM2.5‑350M QAD Q4_0，以及用小蔡语料训练的 LoRA 适配器。适配器学习业务路由、中文短答和天气城市提取。`data/intent_examples.jsonl`、`data/intent_correction_examples.jsonl` 和 `data/local_routes.jsonl` 提供分流训练数据，`data/local_answers.jsonl` 提供短答和城市提取样本。标签后面的 `!` 表示纠正上一轮操作。
 
-分类结果映射到项目已有的类型化 ROS 消息。参数提取与输入校验仍由代码完成：例如从模型判为“设置音量”的句子中读取数值，从提醒句中读取时长和内容；缺少必填参数时转为澄清对话。类别映射不负责判断用户说的是什么意图。
+## 准备训练模型
 
-## 模型与数据
+在开发机准备带 LFM2 支持的 Transformers（本次用 4.57.6）、PyTorch、tokenizers、PEFT、safetensors，以及能转换 LFM2 LoRA 的 llama.cpp 源码。开发机可使用 CPU 或 CUDA。
 
-- `data/intent_examples.jsonl`：普通意图样本，包含闲聊、命令否定和提问等负例。
-- `data/intent_correction_examples.jsonl`：带目标意图标签的用户纠偏表达，训练意图类别和纠偏检测两个模型头。
-- `intent_labels.json`：意图标签到 C++ ROS 动作的固定映射名。
-- `../assets/intent_model.json`：训练生成的轻量模型，随运行包部署到 `resource/intent/intent_model.json`。
-
-数据按 `train`、`validation`、`test` 分开。纠偏检测训练样本包含正例和带相似措辞的普通询问负例。当前数据主要是人工整理的示例，板端真实 ASR 样本还需要持续补充；目前测试集结果用于发现明显问题，不能代表真实环境准确率。
-
-训练程序只依赖 Python 标准库，在开发机运行即可，不需要在板端安装 PyTorch、Transformers 或 ONNX Runtime。
-
-## 训练、评估和预测
-
-在工程根目录运行：
+从 [Liquid AI 官方模型仓库](https://huggingface.co/LiquidAI/LFM2.5-350M) 下载训练权重及配置，再从[官方 GGUF 仓库](https://huggingface.co/LiquidAI/LFM2.5-350M-GGUF)将 `LFM2.5-350M-QAD-Q4_0.gguf` 下载到 `intent_node/assets/`。以下命令在工程根目录执行。
 
 ```bash
-python3 intent_node/training/train_intent_classifier.py
-python3 intent_node/training/evaluate_intent_classifier.py --split test
-python3 intent_node/training/predict_intent.py --text "不是播放音乐，是暂停"
+hf download LiquidAI/LFM2.5-350M --local-dir build/lfm2.5-350m
+hf download LiquidAI/LFM2.5-350M-GGUF LFM2.5-350M-QAD-Q4_0.gguf \
+  --local-dir intent_node/assets
+python3 intent_node/training/train_local_model.py \
+  --base build/lfm2.5-350m --output build/xiaocai-intent-adapter
+python3 "$LLAMA_CPP_SOURCE/convert_lora_to_gguf.py" \
+  --base build/lfm2.5-350m --outtype f16 \
+  --outfile intent_node/assets/xiaocai-intent-lora.gguf build/xiaocai-intent-adapter/epoch-3
 ```
 
-训练脚本固定随机种子，使用训练集拟合意图类别与纠偏检测模型，并分别输出 validation、test 上的准确率、Macro-F1 与纠偏 Precision/Recall/F1。完成训练后，再运行 `make build && make ota` 生成包含新模型的板端包。
+分流训练只读取标为 `train` 的样本，短答和城市提取使用专用训练集。三行提示均从 `config/route_prompt.txt` 读取。测试继续用独立 `test` 样本，并检查真实 ASR 转写、否定指令、追问缺参和工具错误。效果以板端实测为准。训练语料中的真实用户纠偏需要复核后再加入。
 
-## 板端行为
+## 打包
 
-模型配置在 `intent_node/config/biz_config.toml`：
+将 AArch64 `llama-server` 或 `llama` 及对应动态库放在 `build/intent_runtime/bin`，也可以通过 `XIAOCAI_INTENT_RUNTIME_DIR` 指定目录。若独立构建 llama.cpp，使用支持 LFM2 的版本，目标为 `llama-server`，板端架构为 AArch64，启用 CPU 即可。此目录及 GGUF 文件保存在本地。`make ota` 将运行器、模型和适配器打入 OTA 包。启动脚本监听板端 `127.0.0.1:8083`。
 
-```toml
-[classifier]
-model_path = "intent/intent_model.json"
-confidence_threshold = 0.25
-correction_threshold = 0.65
+## 公开数据筛选
+
+`prepare_public_data.py` 读取 MASSIVE 的简体中文数据、XingChen 智能手机意图、Glaive 中文工具调用、SmallTalks 的中文日常对话和 CrossWOZ 训练数据，筛选与小蔡任务相关的样本。MASSIVE 的验证和测试划分保留在 `massive_evaluation.jsonl`。下载的数据和准备后的文件存放于 `build/intent_training/`。
+
+```bash
+python3 intent_node/training/prepare_public_data.py \
+  --source build/intent_training/public_data --output build/intent_training/prepared
+python3 intent_node/training/train_local_model.py \
+  --base build/intent_training/base \
+  --output build/intent_training/public-checkpoints \
+  --public-data build/intent_training/prepared/public_train.jsonl
 ```
 
-意图置信度低于阈值时转给对话节点；纠偏模型超过阈值时，若最近 60 秒内存在不同类别的上一条意图，`IntentNode` 会执行新类别并把原话、纠偏原句、前后标签和原预测分数保存到 SQLite。纠偏样本初始状态为 `pending`，不会自动改训练集或在线更新模型。
-
-数据库位于 `/userdata/config/intent_node/intent_feedback.sqlite3`。ROS 服务 `/xiaocai_robot/intent/feedback` 也可接收客户端提交的纠偏样本。人工复核后再将样本加入 JSONL，并分配数据集 split；不要把同一句或近似模板同时放进训练集和测试集。
-
-早期 `hfl/rbt3` 实验的 checkpoint 和 ONNX 文件已清理。当前训练脚本使用字符 n-gram 模型，运行节点只加载 `intent_model.json`。
+数据来源分别为 [MASSIVE](https://github.com/alexa/massive)、[XingChen](https://huggingface.co/datasets/XingChen-AGI/Xing4.0-29B-Intent-oss)、[Glaive 中文版](https://huggingface.co/datasets/llamafactory/glaive_toolcall_zh)、[SmallTalks](https://huggingface.co/datasets/SmallDoge/SmallTalks) 和 [CrossWOZ](https://github.com/thu-coai/CrossWOZ)。MASSIVE 使用 CC BY 4.0，其他来源标注 Apache 2.0。XingChen 和 SmallTalks 聚合的原始子集仍适用来源许可。处理脚本只选择 XingChen 自有智能手机子集和 SmallTalks 的中文日常对话子集。

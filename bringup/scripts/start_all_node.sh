@@ -46,6 +46,10 @@ if command -v xinput >/dev/null 2>&1; then
   fi
 fi
 
+# intent_node falls back to cloud chat while the board model loads or is unavailable.
+bash "$workspace/bringup/scripts/start_intent_model.sh" >"$log_dir/intent_model.log" 2>&1 &
+pids+=("$!")
+
 for module in display_node audio_io_node memory_node intent_node mcp_server_node dialogue_node tts_node speech_input_node music_node wifi_manager ble_manager; do
   executable="$workspace/bin/$module"
   if [ "$module" = dialogue_node ]; then
@@ -60,4 +64,4 @@ done
 echo "Xiaocai nodes started: ${pids[*]}"
 echo "Logs: $log_dir"
 echo "Stop with: bash bringup/scripts/stop_all_node.sh"
-wait -n
+wait -n "${pids[@]:1}"

@@ -10,8 +10,8 @@
 | --- | --- |
 | `audio_io_node` | 咪头采样、喇叭播放与音量控制 |
 | `speech_input_node` | SenseVoice 中文语音识别、Vosk 唤醒词检测 |
-| `intent_node` | 判断音乐、音量、免打扰、记忆、提醒和闲聊意图 |
-| `dialogue_node` | 本地功能协调、优先请求电脑端 Gemma，对话失败时回退到 DeepSeek，并执行本地工具 |
+| `intent_node` | 调用板端 LFM2.5 处理简单问题、MCP 查询和设备指令 |
+| `dialogue_node` | 协调对话状态和语音播报，通过 DeepSeek 处理复杂请求 |
 | `memory_node` | SQLite 记忆、免打扰状态和提醒 |
 | `tts_node` | sherpa-onnx 离线中文语音合成 |
 | `music_node` | 网易云登录、搜歌、解码、队列、暂停/继续与进度管理 |
@@ -28,7 +28,7 @@
 
 ### 节点职责与配置
 
-ROS 节点类负责 ROS 通信和生命周期，将复杂业务交给专用组件处理：`speech_input_node` 使用 `SpeechInputController` 管理唤醒、录音和识别流程；`intent_node` 使用本地训练的 `IntentClassifier` 模型分类意图和用户纠偏表达；`dialogue_node` 使用 `DialogueController` 管理对话和模型工具调用；`music_node` 使用 `MusicController` 执行音乐任务；`memory_node` 使用 `MemoryManager` 管理 SQLite 记忆和提醒。各节点的配置解析由对应的配置类完成，共享的 `NodeConfigBase` 负责 TOML 文件定位和日志配置读取。
+ROS 节点类负责 ROS 通信和生命周期，将复杂业务交给专用组件处理：`speech_input_node` 使用 `SpeechInputController` 管理唤醒、录音和识别流程；`intent_node` 通过 `IntentModel` 调用板端 LFM2.5 处理用户输入；`dialogue_node` 使用 `DialogueController` 管理对话和模型工具调用；`music_node` 使用 `MusicController` 执行音乐任务；`memory_node` 使用 `MemoryManager` 管理 SQLite 记忆和提醒。各节点的配置解析由对应的配置类完成，共享的 `NodeConfigBase` 负责 TOML 文件定位和日志配置读取。
 
 每个节点的业务配置位于 `<node_package>/config/biz_config.toml`。运行包会将它们放在 `config/<node_package>/biz_config.toml`，启动脚本通过 `XIAOCAI_CONFIG_ROOT` 指向这个配置根目录；未设置该变量时，节点从 ROS 安装的包共享目录读取配置。日志使用 spdlog，由每个节点进程的 `LogManager` 单例管理，代码通过 `common/logger.hpp` 中的日志宏记录。默认写入 `/userdata/log/<node_name>`，单文件上限 20 MB，每天最多 3 个日志文件，保留 7 天；具体值可在节点配置的 `[logging]` 表中调整。
 
@@ -56,23 +56,13 @@ bash bringup/scripts/start_all_node.sh
 
 监听有明确上限：首次唤醒窗口由 `inactivity_timeout_sec` 控制，默认最多 120 秒；机器人追问后的续听窗口由 `[speech_input].followup_timeout_sec` 控制，默认最多 15 秒，可配置 1–120 秒。窗口从开始监听时计时，背景噪声不会无限续期；超时未收到有效回答则关闭监听，等待下次唤醒。音乐中唤醒会暂停并保留播放位置，整轮对话结束（包括追问超时）且语音播完后自动恢复；用户明确暂停、停止音乐或说“闭嘴”会取消自动恢复。
 
-## 本机 Gemma 对话模型
+## 板端 LFM2.5 与云端 DeepSeek
 
-普通对话先请求开发电脑上的 Gemma 4 E4B Q4 服务；本机服务无法连接或返回无效响应时，`dialogue_node` 自动回退到 DeepSeek。DeepSeek 密钥仍放在 `resource/deepseek.env`。本地请求携带关闭思考的参数，并限制最多生成 256 个 token；DeepSeek 请求也携带关闭思考设置。
-
-模型文件位于源码目录的 `models/gemma4-E4B/gemma4-E4B_q4_0-it.gguf`，由 `.gitignore` 排除，不会提交或放入板端 OTA 包。开发电脑需准备带 server 支持的 `llama-server`，然后在工程目录启动：
-
-```bash
-bringup/scripts/start_gemma_model.sh
-```
-
-默认只打印服务状态和耗时；需要查看完整请求、工具结果与回答正文时，使用 `bringup/scripts/start_gemma_model.sh --log-content`，日志只输出到当前终端。
-
-脚本默认监听 `0.0.0.0:8081`，并打印电脑当前局域网地址。板端配置 `dialogue_node/config/biz_config.toml` 中的 `local_api_url` 应指向该电脑地址；当前配置为 `http://10.70.51.222:8081/v1/chat/completions`。若电脑的 DHCP 地址变化，需要同步更新该配置。可以用 `LLAMA_SERVER_BIN`、`GEMMA_MODEL_PATH`、`GEMMA_HOST`、`GEMMA_PORT`、`GEMMA_CONTEXT_SIZE` 和 `GEMMA_THREADS` 覆盖脚本默认值。Gemma 服务在电脑单独启动，板端的 `start_all_node.sh` 不会尝试加载这份模型。
+板端运行包会启动 LFM2.5‑350M 和小蔡的 LoRA 适配器，模型仅监听 `127.0.0.1:8083`。`intent_node` 根据模型输出处理简单问答、MCP 查询和控制指令；复杂请求转给 `dialogue_node` 访问 DeepSeek。密钥仍放在 `resource/deepseek.env`。模型权重、适配器和打包依赖的准备方式见[板端模型训练文档](intent_node/training/README.md)。
 
 ## 对话模型调用板端工具
 
-普通聊天和复杂请求由 `dialogue_node` 优先发送给电脑端 Gemma，并附带本地工具声明。模型返回 `tool_calls` 后，C++ 程序校验参数并执行对应功能，把真实结果以 `role: tool` 和 `tool_call_id` 回传，再请求模型生成最终回答。Gemma 请求连接失败、HTTP 出错或响应协议无效时，同一请求会回退到 DeepSeek。模型不会自己登录板子或执行 shell。
+复杂请求由 `dialogue_node` 发送给 DeepSeek，并附带可用的工具。模型返回 `tool_calls` 后，程序校验参数、调用对应工具，把结果回传给 DeepSeek 组织最终回答。板端小模型可以独立请求 MCP 的时间、天气和音乐状态工具，并使用真实结果播报。
 
 | 工具名 | 本地执行方式 |
 | --- | --- |
@@ -85,9 +75,9 @@ bringup/scripts/start_gemma_model.sh
 | `save_memory` / `forget_memory` / `list_memories` | 请求 `memory_node`，等待 SQLite 操作结果 |
 | `create_reminder` | 请求 `memory_node` 保存延时提醒；最长 30 天 |
 
-天气工具接受 `city` 和 `day_offset`（0 为今天，1 为明天，最大 6）。`dialogue_node/config/biz_config.toml` 的 `[dialogue].weather_default_city` 可配置默认城市，默认留空；用户未指定城市且无默认值时，机器人先询问城市。重名城市需要补充省份或国家，例如 `朝阳,辽宁`。每次地名或天气 HTTPS 请求由 `weather_timeout_seconds` 控制超时，默认 8 秒，范围 1–15 秒。接口依据 [Open-Meteo 天气 API](https://open-meteo.com/en/docs) 和 [地名查询 API](https://open-meteo.com/en/docs/geocoding-api) 接入，运行环境需能访问这两个服务。
+天气工具接受 `city` 和 `day_offset`（0 为今天，1 为明天，最大 6）。MCP 插件的默认城市在 `mcp_server_node/config/biz_config.toml` 的 `[weather].default_city` 配置。板端的小模型在原话缺少城市时会先询问。重名城市需要补充省份或国家，例如 `朝阳,辽宁`。每次地名或天气 HTTPS 请求由 `[weather].timeout_seconds` 控制超时，默认 8 秒，范围 1–15 秒。接口依据 [Open-Meteo 天气 API](https://open-meteo.com/en/docs) 和 [地名查询 API](https://open-meteo.com/en/docs/geocoding-api) 接入，运行环境需能访问这两个服务。
 
-普通常识和科学原理由模型直接回答；实时天气、时间和设备状态使用工具取得。工具不可用只影响该次查询，不应扩展为普通知识能力限制。当前追问使用结构一致的 JSON 历史；最终回答播完或追问超时后，新唤醒开启新会话，已保存的长期记忆仍通过记忆工具提供。模型控制字段只在程序内解析，语音仅使用经过校验的 `reply`。工具调用阶段不同时发送最终 JSON Schema（当前 Gemma 解析器会优先选择它并屏蔽工具）；混合正文或无效结构最多做一次禁用工具的格式整理，这一步才施加结构约束。整理仍失败时，本机请求按既有逻辑回退到 DeepSeek。
+普通常识和闲聊由板端模型直接回答。天气缺少城市时，小蔡追问城市并保留日期。模型生成的文本经过校验后进入播报。
 
 例如“一次请求：现在几点，顺便告诉我音量”，模型可返回：
 
@@ -98,7 +88,7 @@ bringup/scripts/start_gemma_model.sh
 ]}
 ```
 
-板端查询后逐条回传结果，比如 `{"ok":true,"percent":120}`，模型再结合实测时间和音量回答。简单音量、音乐、记忆和提醒命令由本地训练的意图模型分类后直接执行；组合请求交给对话模型处理，避免只执行其中一项。目前没有实时天气查询工具。
+板端查询后逐条回传结果，比如 `{"ok":true,"percent":120}`，模型再结合实测时间和音量回答。简单音量、音乐、记忆和提醒命令由板端模型路由到对应业务节点；复杂组合请求交给 DeepSeek。
 
 HTTP 和工具等待使用独立工作线程，ROS 主线程继续处理服务反馈。“闭嘴”和新的唤醒会取消旧的云端任务；一次请求后的自动休眠不会取消该任务。最多 4 轮工具执行、8 次工具调用；对参数和工具名称进行本地校验，不提供任意 shell 工具。同一 `tool_call_id` 不会重复执行。超时可能已经产生效果的修改操作不会由程序自动重试。
 
@@ -116,7 +106,7 @@ make ota
 make deploy
 ```
 
-`make build` 编译节点。`make ota` 只打包现有编译产物，不会触发编译；它在工程根目录生成 `xiaocai_robot_时间.tar.gz`。压缩包根目录为 `xiaocai_robot/`，其下有 `bin/`、`config/`、`resource/`、`bringup/`、`thirdparty/` 和 `msgs/`。十个可执行文件集中在 `bin/`；十个节点的 `biz_config.toml` 放在 `config/<节点名>/`，启动脚本通过 `XIAOCAI_CONFIG_ROOT` 加载；语音模型和唤醒提示音放在 `resource/speech/`、语音合成模型放在 `resource/tts/`、意图分类模型放在 `resource/intent/`、六种表情素材放在 `resource/display/`；第三方依赖库放在 `thirdparty/`；自定义消息与服务生成的 ROS 2 类型支持库放在 `msgs/`。`bringup/` 包含启停脚本和 systemd 服务单元。接口定义保留在工程源码 `xiaocai_msgs/msg/` 和 `xiaocai_msgs/srv/`，生成的 C++ 头文件在 `build/install/include/`；这些内容不随运行包部署。压缩包不含节点源码、头文件或构建配置。打包校验成功后会删除旧压缩包，只保留最新包。
+`make build` 编译节点。`make ota` 只打包现有编译产物，不会触发编译；它在工程根目录生成 `xiaocai_robot_时间.tar.gz`。压缩包根目录为 `xiaocai_robot/`，其下有 `bin/`、`config/`、`resource/`、`bringup/`、`thirdparty/` 和 `msgs/`。十个可执行文件集中在 `bin/`；十个节点的 `biz_config.toml` 放在 `config/<节点名>/`，启动脚本通过 `XIAOCAI_CONFIG_ROOT` 加载；语音模型和唤醒提示音放在 `resource/speech/`、语音合成模型放在 `resource/tts/`、LFM2.5 权重和 LoRA 适配器放在 `resource/intent/`、六种表情素材放在 `resource/display/`；第三方依赖库放在 `thirdparty/`；自定义消息与服务生成的 ROS 2 类型支持库放在 `msgs/`。`bringup/` 包含启停脚本和 systemd 服务单元。接口定义保留在工程源码 `xiaocai_msgs/msg/` 和 `xiaocai_msgs/srv/`，生成的 C++ 头文件在 `build/install/include/`；这些内容不随运行包部署。压缩包不含节点源码、头文件或构建配置。打包校验成功后会删除旧压缩包，只保留最新包。
 
 `make deploy` 调用 ADB 部署脚本，将最新压缩包传到板端 `/home/lckfb/xiaocai_robot`，替换整个运行目录并重启服务；它不会重新编译或打包。板端运行目录包含 `bin/`、`config/`、`resource/`、`bringup/`、`thirdparty/` 和 `msgs/`。
 

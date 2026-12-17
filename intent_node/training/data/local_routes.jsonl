@@ -1,0 +1,148 @@
+{"text": "现在几点了", "label": "time", "split": "train"}
+{"text": "现在什么时间", "label": "time", "split": "train"}
+{"text": "可以告诉我现在几点吗", "label": "time", "split": "train"}
+{"text": "现在几点几分", "label": "time", "split": "train"}
+{"text": "今天是几号", "label": "time", "split": "train"}
+{"text": "我想知道今天的日期", "label": "time", "split": "train"}
+{"text": "今天星期几啊", "label": "time", "split": "train"}
+{"text": "现在是周几", "label": "time", "split": "train"}
+{"text": "现在的时间报一下", "label": "time", "split": "train"}
+{"text": "查一下当前时间", "label": "time", "split": "train"}
+{"text": "今天星期几现在几点", "label": "time", "split": "train"}
+{"text": "现在几月几日", "label": "time", "split": "train"}
+{"text": "今天是星期几", "label": "time", "split": "train"}
+{"text": "说一下时间", "label": "time", "split": "train"}
+{"text": "看一下日历今天几号", "label": "time", "split": "train"}
+{"text": "告诉我现在是几点钟", "label": "time", "split": "train"}
+{"text": "今天外面天气怎么样", "label": "weather", "split": "train"}
+{"text": "明天广州会下雨吗", "label": "weather", "split": "train"}
+{"text": "北京今天的天气", "label": "weather", "split": "train"}
+{"text": "西安大后天天气如何", "label": "weather", "split": "train"}
+{"text": "汕头气温怎么样", "label": "weather", "split": "train"}
+{"text": "查查上海后天天气", "label": "weather", "split": "train"}
+{"text": "周末外面冷吗", "label": "weather", "split": "train"}
+{"text": "看看杭州明天下不下雪", "label": "weather", "split": "train"}
+{"text": "天气预报查一下", "label": "weather", "split": "train"}
+{"text": "最近外面会不会下雨", "label": "weather", "split": "train"}
+{"text": "今天刮风吗", "label": "weather", "split": "train"}
+{"text": "今天外面气温多少", "label": "weather", "split": "train"}
+{"text": "查查成都的天气", "label": "weather", "split": "train"}
+{"text": "明天南京最高温多少", "label": "weather", "split": "train"}
+{"text": "苏州明天天气预报", "label": "weather", "split": "train"}
+{"text": "天气情况怎么样", "label": "weather", "split": "train"}
+{"text": "后天昆明天气怎么样", "label": "weather", "split": "train"}
+{"text": "桂林明天有没有雨", "label": "weather", "split": "train"}
+{"text": "广州现在多少度", "label": "weather", "split": "train"}
+{"text": "现在是第几首歌", "label": "music_status", "split": "train"}
+{"text": "正在放什么歌", "label": "music_status", "split": "train"}
+{"text": "现在这首歌叫什么", "label": "music_status", "split": "train"}
+{"text": "现在的播放状态", "label": "music_status", "split": "train"}
+{"text": "告诉我当前曲目", "label": "music_status", "split": "train"}
+{"text": "现在有在播放音乐吗", "label": "music_status", "split": "train"}
+{"text": "这歌是谁唱的", "label": "music_status", "split": "train"}
+{"text": "正在播哪一首", "label": "music_status", "split": "train"}
+{"text": "音乐正在播放吗", "label": "music_status", "split": "train"}
+{"text": "当前曲目和进度", "label": "music_status", "split": "train"}
+{"text": "现在音乐暂停了没有", "label": "music_status", "split": "train"}
+{"text": "帮我看下歌名", "label": "music_status", "split": "train"}
+{"text": "播放器现在什么状态", "label": "music_status", "split": "train"}
+{"text": "这首歌播到哪里了", "label": "music_status", "split": "train"}
+{"text": "帮我设计一个家庭旅游计划", "label": "cloud", "split": "train"}
+{"text": "分析小模型部署有什么优缺点", "label": "cloud", "split": "train"}
+{"text": "写一个八百字的科幻故事", "label": "cloud", "split": "train"}
+{"text": "写一篇关于人工智能的文章", "label": "cloud", "split": "train"}
+{"text": "帮我比较苹果手机和安卓手机", "label": "cloud", "split": "train"}
+{"text": "制定一个三个月的备考计划", "label": "cloud", "split": "train"}
+{"text": "翻译这封很长的英文邮件", "label": "cloud", "split": "train"}
+{"text": "讲讲量子计算的工作原理并举几个例子", "label": "cloud", "split": "train"}
+{"text": "帮我规划一个星期的低盐食谱", "label": "cloud", "split": "train"}
+{"text": "帮我整理今天的国际新闻", "label": "cloud", "split": "train"}
+{"text": "请用 Python 实现一个并发下载器", "label": "cloud", "split": "train"}
+{"text": "分析两个投资方案的优劣", "label": "cloud", "split": "train"}
+{"text": "帮我搭一个个人博客", "label": "cloud", "split": "train"}
+{"text": "把这篇材料写成会议纪要", "label": "cloud", "split": "train"}
+{"text": "推导一下二次方程的求根公式", "label": "cloud", "split": "train"}
+{"text": "帮我分析一下这次项目延误的原因", "label": "cloud", "split": "train"}
+{"text": "规划一个坐轮椅也方便的三日路线", "label": "cloud", "split": "train"}
+{"text": "创作一首以春天为主题的七律", "label": "cloud", "split": "train"}
+{"text": "帮我比较居家健身和健身房的优缺点", "label": "cloud", "split": "train"}
+{"text": "写一封有说服力的求职信", "label": "cloud", "split": "train"}
+{"text": "深圳今天有什么新闻", "label": "cloud", "split": "train"}
+{"text": "天气变冷的话帮我设计一周行程", "label": "cloud", "split": "train"}
+{"text": "综合分析城市人口和房价的关系", "label": "cloud", "split": "train"}
+{"text": "你好", "label": "chat", "split": "train"}
+{"text": "早安小蔡", "label": "chat", "split": "train"}
+{"text": "谢谢", "label": "chat", "split": "train"}
+{"text": "辛苦啦", "label": "chat", "split": "train"}
+{"text": "晚安", "label": "chat", "split": "train"}
+{"text": "你好呀小蔡", "label": "chat", "split": "train"}
+{"text": "你是谁", "label": "chat", "split": "train"}
+{"text": "太阳是什么", "label": "chat", "split": "train"}
+{"text": "月亮为什么有圆缺", "label": "chat", "split": "train"}
+{"text": "海水为什么是咸的", "label": "chat", "split": "train"}
+{"text": "什么是哺乳动物", "label": "chat", "split": "train"}
+{"text": "彩虹是怎么形成的", "label": "chat", "split": "train"}
+{"text": "人为什么要睡觉", "label": "chat", "split": "train"}
+{"text": "猫有几条腿", "label": "chat", "split": "train"}
+{"text": "一周有几天", "label": "chat", "split": "train"}
+{"text": "冰为什么能浮在水上", "label": "chat", "split": "train"}
+{"text": "十五加二是多少", "label": "chat", "split": "train"}
+{"text": "不要放两只老虎", "label": "chat", "split": "train"}
+{"text": "我没说让你调音量", "label": "chat", "split": "train"}
+{"text": "不要设置声音", "label": "chat", "split": "train"}
+{"text": "我问的是换歌是什么意思", "label": "chat", "split": "train"}
+{"text": "不要给我播情歌", "label": "chat", "split": "train"}
+{"text": "不要创建提醒", "label": "chat", "split": "train"}
+{"text": "我只是举例说播放三首歌", "label": "chat", "split": "train"}
+{"text": "如果我让你切歌会怎样", "label": "chat", "split": "train"}
+{"text": "朗读播放音乐四个字", "label": "chat", "split": "train"}
+{"text": "不要关闭免打扰", "label": "chat", "split": "train"}
+{"text": "我不是让你关掉免打扰", "label": "chat", "split": "train"}
+{"text": "别替我保存这个", "label": "chat", "split": "train"}
+{"text": "怎么理解把声音关掉这句话", "label": "chat", "split": "train"}
+{"text": "你知道暂停音乐是什么意思吗", "label": "chat", "split": "train"}
+{"text": "小蔡，来一首稻香", "label": "music_play", "split": "train"}
+{"text": "我要听伍佰的晚风", "label": "music_play", "split": "train"}
+{"text": "帮我播放夜空中最亮的星", "label": "music_play", "split": "train"}
+{"text": "能给我来首月亮代表我的心吗", "label": "music_play", "split": "train"}
+{"text": "想听周杰伦的歌", "label": "music_play", "split": "train"}
+{"text": "放一下我爱你中国", "label": "music_play", "split": "train"}
+{"text": "播一首古典音乐", "label": "music_play", "split": "train"}
+{"text": "把音乐声音调到百分之六十五", "label": "volume_set", "split": "train"}
+{"text": "麻烦把声音设成四十", "label": "volume_set", "split": "train"}
+{"text": "我觉得太吵了，音量改成20", "label": "volume_set", "split": "train"}
+{"text": "把喇叭的音量设为百分之五十五", "label": "volume_set", "split": "train"}
+{"text": "取消安静模式", "label": "quiet_off", "split": "train"}
+{"text": "恢复正常说话", "label": "quiet_off", "split": "train"}
+{"text": "退出免打扰", "label": "quiet_off", "split": "train"}
+{"text": "现在的音量是多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "当前音乐音量多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "音量现在百分之多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "现在音量多大", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "告诉我现在的音量", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "现在喇叭音量多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "当前音量是多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "声音目前开到多大", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "音量数字是多少", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "音量调到几了", "label": "volume_get", "split": "train", "source": "board_regression"}
+{"text": "音量调到百分之三十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "音乐太响了，帮我把音量调到百分之三十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "把声音调到百分之五十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "请把喇叭设到三十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "声音调成百分之三十", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "音量调到百分之十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "请将音乐声音调到百分之六十", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "将音量设置为百分之九十", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "音量改成三十五", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "把声音调整到百分之四十", "label": "volume_set", "split": "train", "source": "board_regression"}
+{"text": "现在播哪首歌", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "当前在播放什么歌曲", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "正在播放什么歌", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "现在播放的歌曲叫什么", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "你现在在播放哪首歌", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "现在这首歌叫啥", "label": "music_status", "split": "train", "source": "board_regression"}
+{"text": "十分钟后提醒我喝水", "label": "reminder_create", "split": "train", "source": "board_regression"}
+{"text": "二十分钟后提醒我休息", "label": "reminder_create", "split": "train", "source": "board_regression"}
+{"text": "三分钟后提醒我吃药", "label": "reminder_create", "split": "train", "source": "board_regression"}
+{"text": "两小时后提醒我开会", "label": "reminder_create", "split": "train", "source": "board_regression"}
+{"text": "半小时后提醒我睡觉", "label": "reminder_create", "split": "train", "source": "board_regression"}
